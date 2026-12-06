@@ -1,9 +1,10 @@
 export class MobileControls {
-  constructor(canvas, player, harvestSystem, sound) {
+  constructor(canvas, player, harvestSystem, sound, onNpcTalk) {
     this.canvas = canvas;
     this.player = player;
     this.harvestSystem = harvestSystem;
     this.sound = sound;
+    this.onNpcTalk = onNpcTalk;
 
     this.move = { forward: 0, right: 0 };
     this.enabled =
@@ -14,13 +15,15 @@ export class MobileControls {
     this.joyBase = document.getElementById('joy-base');
     this.joyKnob = document.getElementById('joy-knob');
     this.btnAttack = document.getElementById('btn-attack');
+    this.btnBolt = document.getElementById('btn-bolt');
     this.btnDodge = document.getElementById('btn-dodge');
     this.btnSurge = document.getElementById('btn-surge');
     this.btnHarvest = document.getElementById('btn-harvest');
+    this.btnHarvestSpan = this.btnHarvest?.querySelector('span');
     this.btnRespawn = document.getElementById('respawn-btn');
     this.btnToggle = document.getElementById('touch-toggle');
 
-    this.joyMaxRadius = 44;
+    this.joyMaxRadius = 42;
     this.joyTouchId = null;
     this.joyMouseActive = false;
     this.harvestTouchId = null;
@@ -28,6 +31,7 @@ export class MobileControls {
     this.buttonTouches = new Map();
     this.lastPinchDist = null;
     this.lastTouchTime = 0;
+    this.hasNpcTarget = false;
 
     this._applyEnabledState();
     this._bindJoystick();
@@ -43,7 +47,7 @@ export class MobileControls {
   _applyEnabledState() {
     document.body.classList.toggle('touch-active', this.enabled);
     if (this.btnToggle) {
-      this.btnToggle.textContent = this.enabled ? 'TOUCH: ON · v1.2' : 'TOUCH: OFF · v1.2';
+      this.btnToggle.textContent = this.enabled ? 'TOUCH: ON · v2.0' : 'TOUCH: OFF · v2.0';
     }
   }
 
@@ -73,6 +77,7 @@ export class MobileControls {
     }
     this.buttonTouches.clear();
     this.btnAttack?.classList.remove('pressed');
+    this.btnBolt?.classList.remove('pressed');
     this.btnDodge?.classList.remove('pressed');
     this.btnSurge?.classList.remove('pressed');
   }
@@ -135,6 +140,7 @@ export class MobileControls {
     if (!this.joyBase) return;
 
     this.joyBase.addEventListener('touchstart', (e) => {
+      if (this.player.uiModalOpen) return;
       e.preventDefault();
       e.stopPropagation();
       this.lastTouchTime = Date.now();
@@ -147,7 +153,7 @@ export class MobileControls {
     }, { passive: false });
 
     this.joyBase.addEventListener('mousedown', (e) => {
-      if (this._isRecentTouch() || e.button !== 0) return;
+      if (this._isRecentTouch() || e.button !== 0 || this.player.uiModalOpen) return;
       e.preventDefault();
       e.stopPropagation();
       this.joyMouseActive = true;
@@ -168,6 +174,7 @@ export class MobileControls {
     if (!el) return;
 
     el.addEventListener('touchstart', (e) => {
+      if (this.player.uiModalOpen) return;
       e.preventDefault();
       e.stopPropagation();
       this.lastTouchTime = Date.now();
@@ -179,7 +186,7 @@ export class MobileControls {
     }, { passive: false });
 
     el.addEventListener('mousedown', (e) => {
-      if (this._isRecentTouch() || e.button !== 0) return;
+      if (this._isRecentTouch() || e.button !== 0 || this.player.uiModalOpen) return;
       e.preventDefault();
       e.stopPropagation();
       el.classList.add('pressed');
@@ -198,6 +205,10 @@ export class MobileControls {
       if (!this.player.isDead) this.player.tryAttack();
     });
 
+    this._bindTapButton(this.btnBolt, () => {
+      if (!this.player.isDead) this.player.tryRangedAttack();
+    });
+
     this._bindTapButton(this.btnDodge, () => {
       if (!this.player.isDead) this.player.tryDodge();
     });
@@ -207,23 +218,32 @@ export class MobileControls {
     });
 
     if (this.btnHarvest) {
+      const startInteract = (touchId = null) => {
+        if (this.hasNpcTarget) {
+          this.resetAll();
+          this.onNpcTalk?.();
+          return;
+        }
+        if (touchId !== null) this.harvestTouchId = touchId;
+        this.btnHarvest.classList.add('pressed');
+        this.harvestSystem.touchHolding = true;
+      };
+
       this.btnHarvest.addEventListener('touchstart', (e) => {
+        if (this.player.uiModalOpen) return;
         e.preventDefault();
         e.stopPropagation();
         this.lastTouchTime = Date.now();
         this.sound?.unlock();
         const t = e.changedTouches[0];
-        if (t) this.harvestTouchId = t.identifier;
-        this.btnHarvest.classList.add('pressed');
-        this.harvestSystem.touchHolding = true;
+        startInteract(t ? t.identifier : null);
       }, { passive: false });
 
       this.btnHarvest.addEventListener('mousedown', (e) => {
-        if (this._isRecentTouch() || e.button !== 0) return;
+        if (this._isRecentTouch() || e.button !== 0 || this.player.uiModalOpen) return;
         e.preventDefault();
         e.stopPropagation();
-        this.btnHarvest.classList.add('pressed');
-        this.harvestSystem.touchHolding = true;
+        startInteract(null);
       });
 
       window.addEventListener('mouseup', () => {
@@ -271,6 +291,7 @@ export class MobileControls {
 
   _bindCameraTouch() {
     this.canvas.addEventListener('touchstart', (e) => {
+      if (this.player.uiModalOpen) return;
       e.preventDefault();
       this.lastTouchTime = Date.now();
       this.sound?.unlock();
@@ -287,6 +308,8 @@ export class MobileControls {
 
   _bindGlobalTouchLifecycle() {
     window.addEventListener('touchmove', (e) => {
+      if (this.player.uiModalOpen) return;
+      if (e.target.closest?.('.ui-interactive')) return;
       e.preventDefault();
       this.lastTouchTime = Date.now();
 
@@ -317,7 +340,13 @@ export class MobileControls {
     }, { passive: false });
 
     const onTouchEndOrCancel = (e) => {
-      e.preventDefault();
+      if (this.player.uiModalOpen) {
+        this.resetAll();
+        return;
+      }
+      if (!e.target.closest?.('.ui-interactive')) {
+        e.preventDefault();
+      }
       this.lastTouchTime = Date.now();
 
       for (let i = 0; i < e.changedTouches.length; i++) {
@@ -347,18 +376,35 @@ export class MobileControls {
     });
   }
 
-  update(player, harvestSystem) {
+  update(player, harvestSystem, nearestNpc) {
+    if (player.uiModalOpen) {
+      if (this.joyTouchId !== null || this.camTouches.size > 0 || this.harvestTouchId !== null) {
+        this.resetAll();
+      }
+      return;
+    }
+
+    this.hasNpcTarget = Boolean(nearestNpc);
     if (!this.enabled) return;
+
     if (this.btnDodge) {
       this.btnDodge.classList.toggle('cooldown', player.dodgeCooldown > 0);
+    }
+    if (this.btnBolt) {
+      this.btnBolt.classList.toggle('cooldown', player.rangedCooldown > 0);
     }
     if (this.btnSurge) {
       this.btnSurge.classList.toggle('ready', player.radiation >= 35);
       this.btnSurge.classList.toggle('cooldown', player.radiation < 35);
     }
     if (this.btnHarvest) {
-      this.btnHarvest.classList.toggle('ready', harvestSystem.hasTarget);
-      this.btnHarvest.classList.toggle('cooldown', !harvestSystem.hasTarget);
+      const active = this.hasNpcTarget || harvestSystem.hasTarget;
+      this.btnHarvest.classList.toggle('ready', active);
+      this.btnHarvest.classList.toggle('npc-ready', this.hasNpcTarget);
+      this.btnHarvest.classList.toggle('cooldown', !active);
+      if (this.btnHarvestSpan) {
+        this.btnHarvestSpan.innerHTML = this.hasNpcTarget ? 'TALK<br />NPC' : 'HOLD<br />HARVEST';
+      }
     }
   }
 }

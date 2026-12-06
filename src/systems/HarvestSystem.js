@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { createResourceNodeMesh } from '../world/ProceduralAssets.js';
 
 export class HarvestSystem {
-  constructor(scene, terrain, sound, hud) {
+  constructor(scene, terrain, sound, hud, inventory, quests) {
     this.scene = scene;
     this.terrain = terrain;
     this.sound = sound;
     this.hud = hud;
+    this.inventory = inventory;
+    this.quests = quests;
 
-    this.inventory = { moss: 0, quartz: 0, gland: 0, shards: 0 };
     this.nodes = [];
     this.activeNode = null;
     this.channelProgress = 0;
@@ -28,17 +29,33 @@ export class HarvestSystem {
       this.touchHolding = false;
     });
 
-    this.spawnNode('moss', new THREE.Vector3(6.5, 0, -4.5));
-    this.spawnNode('quartz', new THREE.Vector3(16.5, 0, -14.5));
+    this._spawnInitialWorldNodes();
   }
 
-  spawnNode(kind, pos) {
+  _spawnInitialWorldNodes() {
+    const mossSpots = [
+      [23, 8], [29, 17], [17, 24], [-22, 16], [-32, 4], [10, -25], [-16, -24],
+    ];
+    for (const [x, z] of mossSpots) {
+      this.spawnNode('moss', new THREE.Vector3(x, 0, z));
+    }
+
+    const quartzSpots = [
+      [31, -21], [41, -29], [34, -33], [-31, -26], [-38, -33], [11, -50], [-11, -52],
+    ];
+    for (const [x, z] of quartzSpots) {
+      this.spawnNode('quartz', new THREE.Vector3(x, 0, z));
+    }
+  }
+
+  spawnNode(kind, pos, customDrop = null) {
     const labels = {
       moss: 'Cherenkov Moss',
       quartz: 'Fissile Quartz',
-      carcass: 'Stalker Isotope Core',
+      carcass: customDrop?.label || 'Mutant Isotope Core',
+      boss_carcass: 'Apex Behemoth Core',
     };
-    const durations = { moss: 1.4, quartz: 1.7, carcass: 1.5 };
+    const durations = { moss: 1.25, quartz: 1.55, carcass: 1.3, boss_carcass: 1.8 };
 
     const y = this.terrain.getHeight(pos.x, pos.z);
     const mesh = createResourceNodeMesh(kind);
@@ -48,12 +65,13 @@ export class HarvestSystem {
     this.nodes.push({
       kind,
       label: labels[kind],
-      duration: durations[kind],
+      duration: durations[kind] || 1.4,
       position: new THREE.Vector3(pos.x, y, pos.z),
       mesh,
       depleted: false,
       respawnTimer: 0,
-      oneShot: kind === 'carcass',
+      oneShot: kind === 'carcass' || kind === 'boss_carcass',
+      customDrop,
     });
   }
 
@@ -63,22 +81,38 @@ export class HarvestSystem {
   }
 
   _completeHarvest(node) {
+    const labelPos = node.position.clone().add(new THREE.Vector3(0, 1.6, 0));
+
     if (node.kind === 'moss') {
-      this.inventory.moss += 2;
-      this.inventory.shards += 1;
-      this.hud.spawnFloatingText(node.position.clone().add(new THREE.Vector3(0, 1.5, 0)), '+2 Moss  +1 Shard', '#7affaa');
+      this.inventory.addItem('moss', 2);
+      this.inventory.addShards(3);
+      this.quests?.recordEvent('harvest', 'moss', 2);
+      this.hud.spawnFloatingText(labelPos, '+2 Moss  +3 Shards', '#7affaa');
     } else if (node.kind === 'quartz') {
-      this.inventory.quartz += 2;
-      this.inventory.shards += 2;
-      this.hud.spawnFloatingText(node.position.clone().add(new THREE.Vector3(0, 1.5, 0)), '+2 Quartz  +2 Shards', '#84f3ff');
+      this.inventory.addItem('quartz', 2);
+      this.inventory.addShards(5);
+      this.quests?.recordEvent('harvest', 'quartz', 2);
+      this.hud.spawnFloatingText(labelPos, '+2 Quartz  +5 Shards', '#84f3ff');
+    } else if (node.customDrop) {
+      const parts = [];
+      for (const [itemId, qty] of Object.entries(node.customDrop.items || {})) {
+        this.inventory.addItem(itemId, qty);
+        this.quests?.recordEvent('harvest', itemId, qty);
+        parts.push(`+${qty} ${itemId.replace('_', ' ')}`);
+      }
+      if (node.customDrop.shards) {
+        this.inventory.addShards(node.customDrop.shards);
+        parts.push(`+${node.customDrop.shards} Shards`);
+      }
+      this.hud.spawnFloatingText(labelPos, parts.join('  '), node.kind === 'boss_carcass' ? '#e59eff' : '#c9ff54');
     } else {
-      this.inventory.gland += 1;
-      this.inventory.shards += 4;
-      this.hud.spawnFloatingText(node.position.clone().add(new THREE.Vector3(0, 1.5, 0)), '+1 Rad Gland  +4 Shards', '#c9ff54');
+      this.inventory.addItem('gland', 1);
+      this.inventory.addShards(8);
+      this.quests?.recordEvent('harvest', 'gland', 1);
+      this.hud.spawnFloatingText(labelPos, '+1 Rad Gland  +8 Shards', '#c9ff54');
     }
 
     this.sound.playHarvestDone();
-    this.hud.updateInventory(this.inventory);
     this.interrupt();
 
     if (node.oneShot) {
@@ -86,14 +120,14 @@ export class HarvestSystem {
       this.nodes = this.nodes.filter((n) => n !== node);
     } else {
       node.depleted = true;
-      node.respawnTimer = 20;
+      node.respawnTimer = 26;
       node.mesh.visible = false;
     }
   }
 
-  update(dt, elapsed, player) {
+  update(dt, elapsed, player, blockedByNpc = false) {
     let nearest = null;
-    let nearestDist = 3.1;
+    let nearestDist = 3.2;
 
     for (const node of this.nodes) {
       if (node.depleted) {
@@ -105,8 +139,9 @@ export class HarvestSystem {
         continue;
       }
 
-      if (node.kind === 'carcass') {
-        node.mesh.children[0].position.y = 0.65 + Math.sin(elapsed * 3.5) * 0.14;
+      if (node.kind === 'carcass' || node.kind === 'boss_carcass') {
+        const baseY = node.kind === 'boss_carcass' ? 0.9 : 0.65;
+        node.mesh.children[0].position.y = baseY + Math.sin(elapsed * 3.5) * 0.14;
         node.mesh.children[0].rotation.y = elapsed * 1.4;
       }
 
@@ -117,10 +152,10 @@ export class HarvestSystem {
       }
     }
 
-    if (!nearest || player.isDead || player.dodgeTimer > 0) {
+    if (blockedByNpc || !nearest || player.isDead || player.dodgeTimer > 0) {
       this.hasTarget = false;
       this.interrupt();
-      this.hud.updateHarvestPrompt(null, 0);
+      if (!blockedByNpc) this.hud.updateInteractPrompt(null, 0);
       return;
     }
 
@@ -134,18 +169,18 @@ export class HarvestSystem {
       this.tickTimer -= dt;
       if (this.tickTimer <= 0) {
         this.sound.playHarvestTick();
-        this.tickTimer = 0.25;
+        this.tickTimer = 0.24;
       }
       if (this.channelProgress >= 1) {
         this._completeHarvest(nearest);
         this.hasTarget = false;
-        this.hud.updateHarvestPrompt(null, 0);
+        this.hud.updateInteractPrompt(null, 0);
         return;
       }
     } else {
       this.channelProgress = Math.max(0, this.channelProgress - dt * 2);
     }
 
-    this.hud.updateHarvestPrompt(nearest.label, this.channelProgress);
+    this.hud.updateInteractPrompt({ type: 'harvest', label: nearest.label }, this.channelProgress);
   }
 }
