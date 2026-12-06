@@ -50,6 +50,7 @@ export class Player {
     this.animTime = 0;
     this.keys = new Set();
     this.isDraggingOrbit = false;
+    this.touchMove = null;
 
     this._bindInputs();
     this.mesh.position.copy(this.position);
@@ -57,6 +58,19 @@ export class Player {
 
   get isInvulnerable() {
     return this.dodgeTimer > this.dodgeIFrameEnd;
+  }
+
+  setTouchMoveSource(touchMove) {
+    this.touchMove = touchMove;
+  }
+
+  orbitBy(dYaw, dPitch) {
+    this.camYaw += dYaw;
+    this.camPitch = THREE.MathUtils.clamp(this.camPitch + dPitch, 0.18, 1.15);
+  }
+
+  zoomBy(dDist) {
+    this.camDistance = THREE.MathUtils.clamp(this.camDistance + dDist, 5, 14);
   }
 
   _bindInputs() {
@@ -78,32 +92,32 @@ export class Player {
       this.isDraggingOrbit = false;
     });
 
-    window.addEventListener('mousedown', (e) => {
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse') return;
       if (e.button === 2) {
         this.isDraggingOrbit = true;
-      } else if (e.button === 0) {
-        if (document.pointerLockElement !== document.body && e.target.tagName === 'CANVAS') {
+      } else if (e.button === 0 && e.target.tagName === 'CANVAS') {
+        if (document.pointerLockElement !== document.body) {
           document.body.requestPointerLock?.();
         }
         if (!this.isDead) this.tryAttack();
       }
     });
 
-    window.addEventListener('mouseup', (e) => {
-      if (e.button === 2) this.isDraggingOrbit = false;
+    window.addEventListener('pointerup', (e) => {
+      if (e.pointerType === 'mouse' && e.button === 2) this.isDraggingOrbit = false;
     });
 
     window.addEventListener('contextmenu', (e) => e.preventDefault());
 
     window.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement === document.body || this.isDraggingOrbit) {
-        this.camYaw -= e.movementX * 0.0032;
-        this.camPitch = THREE.MathUtils.clamp(this.camPitch + e.movementY * 0.0026, 0.18, 1.15);
+        this.orbitBy(-e.movementX * 0.0032, e.movementY * 0.0026);
       }
     });
 
     window.addEventListener('wheel', (e) => {
-      this.camDistance = THREE.MathUtils.clamp(this.camDistance + e.deltaY * 0.006, 5, 14);
+      this.zoomBy(e.deltaY * 0.006);
     });
   }
 
@@ -115,7 +129,11 @@ export class Player {
     if (this.keys.has('KeyS')) dir.sub(forward);
     if (this.keys.has('KeyD')) dir.add(right);
     if (this.keys.has('KeyA')) dir.sub(right);
-    if (dir.lengthSq() > 0) dir.normalize();
+    if (this.touchMove && (this.touchMove.forward !== 0 || this.touchMove.right !== 0)) {
+      dir.addScaledVector(forward, this.touchMove.forward);
+      dir.addScaledVector(right, this.touchMove.right);
+    }
+    if (dir.lengthSq() > 1) dir.normalize();
     return dir;
   }
 
@@ -123,7 +141,7 @@ export class Player {
     if (this.dodgeTimer > 0 || this.dodgeCooldown > 0) return;
     const input = this._getMoveInputVector();
     if (input.lengthSq() > 0) {
-      this.dodgeDir.copy(input);
+      this.dodgeDir.copy(input).normalize();
     } else {
       this.dodgeDir.set(Math.sin(this.facingYaw), 0, Math.cos(this.facingYaw));
     }

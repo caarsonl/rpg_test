@@ -77,7 +77,8 @@ export class Hud {
       return;
     }
     this.interactBox.style.display = 'block';
-    this.interactLabel.textContent = progress > 0 ? `Harvesting ${label}...` : `[Hold E / F] Harvest ${label}`;
+    const keyHint = document.body.classList.contains('touch-active') ? '[Hold HARVEST]' : '[Hold E / F]';
+    this.interactLabel.textContent = progress > 0 ? `Harvesting ${label}...` : `${keyHint} Harvest ${label}`;
     this.harvestFill.style.width = `${Math.min(100, progress * 100)}%`;
   }
 

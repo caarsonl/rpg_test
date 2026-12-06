@@ -14,6 +14,8 @@ export class HarvestSystem {
     this.channelProgress = 0;
     this.tickTimer = 0;
     this.holdingInteract = false;
+    this.touchHolding = false;
+    this.hasTarget = false;
 
     window.addEventListener('keydown', (e) => {
       if (e.code === 'KeyE' || e.code === 'KeyF') this.holdingInteract = true;
@@ -23,6 +25,7 @@ export class HarvestSystem {
     });
     window.addEventListener('blur', () => {
       this.holdingInteract = false;
+      this.touchHolding = false;
     });
 
     this.spawnNode('moss', new THREE.Vector3(6.5, 0, -4.5));
@@ -115,12 +118,14 @@ export class HarvestSystem {
     }
 
     if (!nearest || player.isDead || player.dodgeTimer > 0) {
+      this.hasTarget = false;
       this.interrupt();
       this.hud.updateHarvestPrompt(null, 0);
       return;
     }
 
-    if (this.holdingInteract) {
+    this.hasTarget = true;
+    if (this.holdingInteract || this.touchHolding) {
       if (this.activeNode !== nearest) {
         this.activeNode = nearest;
         this.channelProgress = 0;
@@ -133,6 +138,7 @@ export class HarvestSystem {
       }
       if (this.channelProgress >= 1) {
         this._completeHarvest(nearest);
+        this.hasTarget = false;
         this.hud.updateHarvestPrompt(null, 0);
         return;
       }
