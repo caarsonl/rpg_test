@@ -9,6 +9,13 @@ import {
   TALENTS,
   ACHIEVEMENTS,
   LORE_LOGS,
+  WEAPON_STYLES,
+  ISOTOPE_GEMS,
+  GEAR_SETS,
+  DRONE_MODES,
+  SKIFF_SKINS,
+  PLAYER_TITLES,
+  RAID_RIFTS,
 } from '../data/GameData.js';
 
 export class ModalUi {
@@ -22,6 +29,8 @@ export class ModalUi {
     this.graphicsSettings = graphicsSettings;
     this.progression = progression;
     this.worldMapUi = null;
+    this.dungeonSystem = null;
+    this.mainMenuUi = null;
 
     this.overlay = document.getElementById('modal-overlay');
     this.titleEl = document.getElementById('modal-title');
@@ -58,6 +67,14 @@ export class ModalUi {
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
+      if (e.code === 'KeyO' || e.code === 'KeyG' || e.code === 'Digit0' || e.code === 'Numpad0') {
+        if (this.isOpen && this.activeTab === 'graphics') this.close();
+        else this.open('graphics');
+        return;
+      }
+
+      if (this.mainMenuUi?.isOpen) return;
+
       if (e.code === 'KeyI' || e.code === 'KeyB') {
         if (this.isOpen && this.activeTab === 'bag') this.close();
         else this.open('bag');
@@ -67,9 +84,6 @@ export class ModalUi {
       } else if (e.code === 'KeyL') {
         if (this.isOpen && this.activeTab === 'quests') this.close();
         else this.open('quests');
-      } else if (e.code === 'KeyO' || e.code === 'KeyG' || e.code === 'Digit0' || e.code === 'Numpad0') {
-        if (this.isOpen && this.activeTab === 'graphics') this.close();
-        else this.open('graphics');
       }
     });
 
@@ -78,6 +92,13 @@ export class ModalUi {
       if (!target) return;
       if (target.id === 'save-json-box') {
         this.saveDraftJson = target.value;
+        return;
+      }
+      if (target.dataset?.audioVol !== undefined && this.sound) {
+        const vol = Number(target.value);
+        this.sound.setVolume(vol);
+        const out = this.bodyEl.querySelector('#audio-vol-val');
+        if (out) out.textContent = `${Math.round(vol * 100)}%`;
         return;
       }
       if (target.dataset?.gfxRange && this.graphicsSettings) {
@@ -124,10 +145,102 @@ export class ModalUi {
 
       if (action !== 'reset-save') this.confirmReset = false;
 
-      if (action === 'gfx-reset' && this.graphicsSettings) {
+      if (action === 'toggle-mute' && this.sound) {
+        this.sound.unlock();
+        this.sound.setMuted(!this.sound.muted);
+        this.statusNote = this.sound.muted ? 'Audio muted.' : 'Audio enabled.';
+        this.render();
+      } else if (action === 'gfx-reset' && this.graphicsSettings) {
         this.graphicsSettings.resetDefaults();
         this.statusNote = `Restored recommended defaults (${this.graphicsSettings.getPresetLabel()}).`;
         this.render();
+      } else if (action === 'select-weapon-style' && this.progression) {
+        if (this.progression.setWeaponStyle(id)) {
+          this.statusNote = `Switched weapon style to ${WEAPON_STYLES[id]?.name}!`;
+          this.saveSystem.save();
+          this.render();
+        }
+      } else if (action === 'enter-rift' && this.dungeonSystem) {
+        this.close();
+        this.dungeonSystem.enterRift(id, this.player);
+      } else if (action === 'abandon-rift' && this.dungeonSystem) {
+        this.dungeonSystem.abandonRift(this.player);
+        this.close();
+        this.player.teleportTo(0, 10, 'Aegis Sanctuary');
+      } else if (action === 'reforge-slot') {
+        const out = this.inventory.reforgeEquipped(id);
+        if (out) {
+          this.sound.playCraft();
+          this.statusNote = `Reforged ${out.name} → ★ ${out.affix?.label || 'New Affix'}!`;
+          this.saveSystem.save();
+          this.render();
+        }
+      } else if (action === 'socket-gem') {
+        const slot = btn.dataset.slot;
+        const gemId = btn.dataset.gem;
+        if (this.inventory.socketGem(slot, gemId)) {
+          this.sound.playLevelUp();
+          this.statusNote = `Socketed ${ISOTOPE_GEMS[gemId]?.name} into ${slot.toUpperCase()}!`;
+          this.saveSystem.save();
+          this.render();
+        }
+      } else if (action === 'unsocket-gem') {
+        if (this.inventory.socketGem(id, null)) {
+          this.sound.playCraft();
+          this.statusNote = `Removed Isotope Gem from ${id.toUpperCase()} back to inventory.`;
+          this.saveSystem.save();
+          this.render();
+        }
+      } else if (action === 'buy-bm') {
+        const deal = this.inventory.buyBlackMarketDeal(id);
+        if (deal) {
+          this.sound.playLegendaryDrop();
+          this.statusNote = `Black Market Acquired: ${deal.name}!`;
+          this.saveSystem.save();
+          this.render();
+        }
+      } else if (action === 'refresh-bm') {
+        if (this.inventory.refreshBlackMarket(false)) {
+          this.sound.playCoin();
+          this.statusNote = 'Black Market stock refreshed!';
+          this.saveSystem.save();
+          this.render();
+        }
+      } else if (action === 'upgrade-skiff' && this.progression) {
+        if (this.progression.upgradeSkiff()) {
+          this.statusNote = `Upgraded Hover-Skiff Turbo to Lv.${this.progression.skiffTier}!`;
+          this.saveSystem.save();
+          this.render();
+        }
+      } else if (action === 'select-skiff-skin' && this.progression) {
+        if (this.progression.selectOrBuySkiffSkin(id)) {
+          this.statusNote = `Equipped Hover-Skiff Finish: ${SKIFF_SKINS[id]?.name}!`;
+          this.saveSystem.save();
+          this.render();
+        }
+      } else if (action === 'upgrade-drone' && this.progression) {
+        if (this.progression.upgradeDrone()) {
+          this.statusNote = `Upgraded BIT-07 Drone Core to Lv.${this.progression.droneTier}!`;
+          this.saveSystem.save();
+          this.render();
+        }
+      } else if (action === 'select-drone-mode' && this.progression) {
+        if (this.progression.setDroneMode(id)) {
+          this.statusNote = `Switched BIT-07 to ${DRONE_MODES[id]?.name} mode!`;
+          this.saveSystem.save();
+          this.render();
+        }
+      } else if (action === 'equip-title' && this.progression) {
+        if (this.progression.setTitle(id)) {
+          const tDef = PLAYER_TITLES.find((t) => t.id === id);
+          this.statusNote = `Equipped Title: «${tDef?.name}»!`;
+          this.saveSystem.save();
+          this.render();
+        }
+      } else if (action === 'return-main-menu' && this.mainMenuUi) {
+        this.saveSystem.save();
+        this.close();
+        this.mainMenuUi.open('home');
       } else if (action === 'select-class' && this.progression) {
         if (this.progression.setClass(id)) {
           this.statusNote = `Switched class to ${CLASSES[id]?.name}!`;
@@ -323,7 +436,7 @@ export class ModalUi {
     this.npcContext = null;
     this.confirmReset = false;
     this.overlay.classList.remove('open');
-    this.player.setUiModalOpen(false);
+    this.player.setUiModalOpen(Boolean(this.mainMenuUi?.isOpen));
   }
 
   _itemBadge(def) {
@@ -333,8 +446,10 @@ export class ModalUi {
 
   _renderStatsStrip() {
     const s = this.player.stats;
+    const ps = this.inventory.getPowerScore(this.player.level, s, this.progression);
     return `
       <div class="stat-strip">
+        <div><span>POWER</span><strong style="color:#68fff0">⚡${ps}</strong></div>
         <div><span>LV</span><strong>${this.player.level}</strong></div>
         <div><span>ATK</span><strong>${s.atk}</strong></div>
         <div><span>SKILL</span><strong>${Math.round((s.skillPower || 1) * 100)}%</strong></div>
@@ -348,20 +463,52 @@ export class ModalUi {
 
   _renderBagTab() {
     const slots = [
-      ['WEAPON', this.inventory.equipped.weapon],
-      ['ARMOR', this.inventory.equipped.armor],
-      ['RESPIRATOR', this.inventory.equipped.respirator],
+      ['WEAPON', 'weapon', this.inventory.equipped.weapon],
+      ['ARMOR', 'armor', this.inventory.equipped.armor],
+      ['RESPIRATOR', 'respirator', this.inventory.equipped.respirator],
     ];
 
-    const equipHtml = slots.map(([label, itemKey]) => {
+    // Weapon Style switcher (Greatsword / Twin Plasma Blades / Isotope Pulse Rifle)
+    const curStyle = this.progression?.weaponStyle || 'greatsword';
+    const styleCards = Object.values(WEAPON_STYLES).map((ws) => {
+      const active = ws.id === curStyle;
+      return `
+        <div class="equip-slot" style="border-color:${active ? ws.color : 'rgba(130,210,165,0.24)'};background:${active ? 'rgba(48,118,86,0.26)' : 'rgba(255,255,255,0.03)'}">
+          <div class="slot-name" style="color:${ws.color}">${ws.name}</div>
+          <div class="slot-desc" style="margin-bottom:6px">${ws.tagline}</div>
+          ${active
+            ? '<span class="tag-equipped">ACTIVE STYLE</span>'
+            : `<button type="button" class="ui-btn primary" data-action="select-weapon-style" data-id="${ws.id}">EQUIP STYLE</button>`}
+        </div>
+      `;
+    }).join('');
+
+    // Active 2pc / 3pc Gear Set Bonuses
+    const activeSets = this.inventory.getActiveGearSets();
+    const setsBanner = activeSets.length
+      ? activeSets.map((set) => `
+          <div class="info-banner" style="border-color:${set.color};margin-bottom:8px">
+            <strong style="color:${set.color}">✦ ${set.name} (${set.count}/3 Pieces Active)</strong>
+            <div style="font-size:10px;margin-top:3px">2pc: ${set.bonus2}${set.count >= 3 ? ` · <span style="color:#ffe475">3pc: ${set.bonus3}</span>` : ''}</div>
+          </div>
+        `).join('')
+      : `<div class="info-banner" style="opacity:0.85">Tip: Equip 2 or 3 matching set pieces (Moss-Weave, Meltdown Containment, or Apex Sovereign) for huge Set Bonuses!</div>`;
+
+    const equipHtml = slots.map(([label, slotKey, itemKey]) => {
       const def = this.inventory.getItemDef(itemKey);
       const color = RARITY_COLORS[def?.rarity] || '#aaa';
       const affixLine = def?.affix ? `<div class="affix-tag">★ ${def.affix.label}</div>` : '';
+      const gemId = this.inventory.socketedGems?.[slotKey];
+      const gem = gemId ? ISOTOPE_GEMS[gemId] : null;
+      const gemLine = gem
+        ? `<div class="affix-tag" style="color:${gem.color}">◆ Gem: ${gem.name}</div>`
+        : `<div class="slot-desc" style="color:#7ea08d">◇ Empty Gem Socket (Socket in FORGE)</div>`;
       return `
         <div class="equip-slot" style="border-color:${color}66">
           <div class="slot-label">${label}</div>
           <div class="slot-name" style="color:${color}">${def?.name || 'None'}</div>
           ${affixLine}
+          ${gemLine}
           <div class="slot-desc">${def?.desc || ''}</div>
         </div>
       `;
@@ -408,7 +555,10 @@ export class ModalUi {
 
     return `
       ${this._renderStatsStrip()}
-      <div class="section-heading">EQUIPPED GEAR</div>
+      ${setsBanner}
+      <div class="section-heading">WEAPON STYLE (COMBAT STANCE)</div>
+      <div class="equip-grid">${styleCards}</div>
+      <div class="section-heading">EQUIPPED GEAR &amp; SOCKETS</div>
       <div class="equip-grid">${equipHtml}</div>
       <div class="section-heading">INVENTORY BAG (${entries.length} ITEMS)</div>
       <div class="card-list">${bagHtml}</div>
@@ -470,34 +620,162 @@ export class ModalUi {
     `;
   }
 
+  _renderRiftsTab() {
+    const inRift = Boolean(this.dungeonSystem?.isInRift);
+    const activeBanner = inRift
+      ? `<div class="warn-banner" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <span>Currently inside an active Raid Rift! Defeat all waves or retreat to Sanctuary.</span>
+          <button type="button" class="ui-btn danger" data-action="abandon-rift">RETREAT TO SANCTUARY</button>
+        </div>`
+      : `<div class="info-banner">Instanced Solo Raid Dungeons — Enter from here or through the 3 glowing Rift Portals outside Sanctuary North Gate. Total Clears: <strong>${this.progression?.riftsCleared || 0}</strong></div>`;
+
+    const cards = RAID_RIFTS.map((r) => {
+      const clears = this.progression?.riftClearsById?.[r.id] || 0;
+      const rew = r.rewards;
+      return `
+        <div class="item-card" style="border-left:3px solid ${r.color}">
+          <div class="item-main">
+            <div class="item-title"><strong style="color:${r.color}">${r.name}</strong> <span class="qty-pill">Rec. Lv.${r.minLevel}+ · Cleared ×${clears}</span></div>
+            <div class="item-sub">${r.desc}</div>
+            <div class="item-sub" style="color:#ffe475">Rewards: +${rew.xp} XP · +${rew.shards}◈ · +${rew.rep} Rep · Guaranteed ${rew.gemRarity.toUpperCase()} Gem &amp; Gear</div>
+          </div>
+          <div class="item-actions">
+            <button type="button" class="ui-btn primary" data-action="enter-rift" data-id="${r.id}" ${inRift || this.player.isDead ? 'disabled' : ''}>ENTER RIFT</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      ${this._renderStatsStrip()}
+      ${activeBanner}
+      <div class="section-heading">INSTANCED RAID RIFTS (3 WAVES + MEGA-BOSS)</div>
+      <div class="card-list">${cards}</div>
+    `;
+  }
+
+  _renderGarageTab() {
+    if (!this.progression) return '<div class="warn-banner">Garage unavailable.</div>';
+    const skTier = this.progression.skiffTier;
+    const skCost = 55 + (skTier - 1) * 55;
+    const drTier = this.progression.droneTier;
+    const drCost = 60 + (drTier - 1) * 60;
+
+    const skinCards = Object.values(SKIFF_SKINS).map((sk) => {
+      const owned = this.progression.unlockedSkins.has(sk.id);
+      const active = this.progression.skiffSkin === sk.id;
+      const canBuy = owned || this.inventory.shards >= sk.cost;
+      const glowHex = `#${sk.glow.toString(16).padStart(6, '0')}`;
+      return `
+        <div class="equip-slot" style="border-color:${active ? glowHex : 'rgba(130,210,165,0.25)'}">
+          <div class="slot-name" style="color:${glowHex}">${sk.name}</div>
+          <div class="slot-desc" style="margin-bottom:7px">${owned ? 'Unlocked' : `Unlock Cost: ${sk.cost}◈`}</div>
+          ${active
+            ? '<span class="tag-equipped">EQUIPPED</span>'
+            : `<button type="button" class="ui-btn primary" data-action="select-skiff-skin" data-id="${sk.id}" ${canBuy ? '' : 'disabled'}>${owned ? 'EQUIP' : `BUY ${sk.cost}◈`}</button>`}
+        </div>
+      `;
+    }).join('');
+
+    const droneModeCards = Object.values(DRONE_MODES).map((m) => {
+      const active = this.progression.droneMode === m.id;
+      return `
+        <div class="equip-slot" style="border-color:${active ? m.color : 'rgba(130,210,165,0.25)'};background:${active ? 'rgba(48,122,94,0.24)' : 'rgba(255,255,255,0.03)'}">
+          <div class="slot-name" style="color:${m.color}">${m.name}</div>
+          <div class="slot-desc" style="margin-bottom:7px">${m.desc}</div>
+          ${active
+            ? '<span class="tag-equipped">ACTIVE MODE</span>'
+            : `<button type="button" class="ui-btn primary" data-action="select-drone-mode" data-id="${m.id}">ACTIVATE</button>`}
+        </div>
+      `;
+    }).join('');
+
+    return `
+      ${this._renderStatsStrip()}
+      <div class="info-banner">Hold <strong>SHIFT</strong> while riding your Hover-Skiff (V) for Turbo Thrusters! Customize BIT-07's combat AI anytime.</div>
+
+      <div class="section-heading">HOVER-SKIFF TURBO THRUSTERS (LV.${skTier} / 5)</div>
+      <div class="item-card" style="border-left:3px solid #68fff0;margin-bottom:8px">
+        <div class="item-main">
+          <div class="item-title"><strong>Hover-Skiff Thruster Core Lv.${skTier}</strong></div>
+          <div class="item-sub">Current Cruise Speed: ${Math.round((1.75 + (skTier - 1) * 0.22) * 100)}% (Turbo: +32% extra with Shift)</div>
+        </div>
+        <div class="item-actions">
+          ${skTier >= 5
+            ? '<span class="tag-equipped">MAX LV.5</span>'
+            : `<button type="button" class="ui-btn primary" data-action="upgrade-skiff" ${this.inventory.shards >= skCost ? '' : 'disabled'}>UPGRADE ${skCost}◈</button>`}
+        </div>
+      </div>
+      <div class="equip-grid">${skinCards}</div>
+
+      <div class="section-heading">BIT-07 COMPANION DRONE CORE (LV.${drTier} / 5)</div>
+      <div class="item-card" style="border-left:3px solid #a8ff4a;margin-bottom:8px">
+        <div class="item-main">
+          <div class="item-title"><strong>BIT-07 Weapon &amp; Bio-Core Lv.${drTier}</strong></div>
+          <div class="item-sub">Current Output Multiplier: ${Math.round((1 + (drTier - 1) * 0.35) * 100)}% damage / healing &amp; faster fire rate.</div>
+        </div>
+        <div class="item-actions">
+          ${drTier >= 5
+            ? '<span class="tag-equipped">MAX LV.5</span>'
+            : `<button type="button" class="ui-btn primary" data-action="upgrade-drone" ${this.inventory.shards >= drCost ? '' : 'disabled'}>UPGRADE ${drCost}◈</button>`}
+        </div>
+      </div>
+      <div class="equip-grid">${droneModeCards}</div>
+    `;
+  }
+
   _renderCraftTab() {
     const inSafe = this.player.terrain.isInSafeZone(this.player.position);
     const notice = inSafe
-      ? '<div class="info-banner">Safe Outpost Forge Ready — Enhance equipped gear (+1 to +5) or forge new affix gear!</div>'
+      ? '<div class="info-banner">Safe Outpost Forge Ready — Enhance (+1 to +5), Reforge Affixes, Socket Isotope Gems, or Forge Blueprints!</div>'
       : '<div class="warn-banner">Return to Aegis Sanctuary or Bunker 09 (press H or Fast-Travel via M) to use the Forge.</div>';
 
-    // +1 to +5 Forge Enhancement Section
+    const haveAlloy = this.inventory.getCount('scrap_alloy');
+
+    // +1 to +5 Forge Enhancement & Affix Reforging Section
     const enhanceHtml = ['weapon', 'armor', 'respirator'].map((slot) => {
       const def = this.inventory.getItemDef(this.inventory.equipped[slot]);
       const cost = this.inventory.getEnhanceCost(slot);
       if (!def || !cost) return '';
-      const haveAlloy = this.inventory.getCount('scrap_alloy');
-      const can = inSafe && !cost.max && this.inventory.shards >= cost.shards && haveAlloy >= cost.alloy;
+      const canEnh = inSafe && !cost.max && this.inventory.shards >= cost.shards && haveAlloy >= cost.alloy;
+      const canReforge = inSafe && this.inventory.shards >= 35 && haveAlloy >= 1;
       return `
         <div class="item-card" style="border-left:3px solid ${RARITY_COLORS[def.rarity] || '#70ffe8'}">
           <div class="item-main">
             <div class="item-title">${this._itemBadge(def)} <span class="qty-pill">${slot.toUpperCase()}</span></div>
-            <div class="item-sub">${cost.max ? 'Maximum +5 Masterwork Enhancement reached!' : `Next Tier (+${cost.level + 1}): +14% Base Stats`}</div>
-            ${!cost.max ? `
-              <div class="ing-row">
-                <span class="ing-pill ${haveAlloy >= cost.alloy ? 'ok' : 'miss'}">Alloy Scrap: ${haveAlloy}/${cost.alloy}</span>
-                <span class="ing-pill ${this.inventory.shards >= cost.shards ? 'ok' : 'miss'}">${cost.shards} Shards</span>
-              </div>` : ''}
+            ${def.affix ? `<div class="affix-tag">★ ${def.affix.label}</div>` : '<div class="item-sub">No bonus affix yet — Reforge to roll one!</div>'}
+            <div class="item-sub">${cost.max ? 'Max +5 Masterwork!' : `Enhance (+${cost.level + 1}): ${cost.alloy} Alloy · ${cost.shards}◈ | Reforge Affix: 1 Alloy · 35◈`}</div>
           </div>
-          <div class="item-actions">
+          <div class="item-actions" style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">
+            <button type="button" class="ui-btn" data-action="reforge-slot" data-id="${slot}" ${canReforge ? '' : 'disabled'}>REFORGE (35◈)</button>
             ${cost.max
               ? '<span class="tag-equipped">MAX +5</span>'
-              : `<button type="button" class="ui-btn primary" data-action="enhance-slot" data-id="${slot}" ${can ? '' : 'disabled'}>ENHANCE +${cost.level + 1}</button>`}
+              : `<button type="button" class="ui-btn primary" data-action="enhance-slot" data-id="${slot}" ${canEnh ? '' : 'disabled'}>+${cost.level + 1}</button>`}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    // Isotope Gem Socketing Section
+    const ownedGems = Object.entries(this.inventory.gems || {}).filter(([, q]) => q > 0);
+    const socketRows = ['weapon', 'armor', 'respirator'].map((slot) => {
+      const curGemId = this.inventory.socketedGems?.[slot];
+      const curGem = curGemId ? ISOTOPE_GEMS[curGemId] : null;
+      const gemButtons = ownedGems.map(([gid, q]) => {
+        const g = ISOTOPE_GEMS[gid];
+        if (!g) return '';
+        return `<button type="button" class="ui-btn" style="border-color:${g.color};color:${g.color}" data-action="socket-gem" data-slot="${slot}" data-gem="${gid}">+ ${g.name.split(' ')[0]} (×${q})</button>`;
+      }).join('');
+
+      return `
+        <div class="item-card" style="border-left:3px solid ${curGem ? curGem.color : '#4e665c'}">
+          <div class="item-main">
+            <div class="item-title"><strong>${slot.toUpperCase()} SOCKET</strong> ${curGem ? `<span style="color:${curGem.color};font-weight:700">◆ ${curGem.name}</span>` : '<span class="qty-pill">Empty</span>'}</div>
+            <div class="item-sub">${curGem ? curGem.desc : 'Socket an Isotope Gem below (drops from Elites, Bosses, Raid Rifts & Black Market).'}</div>
+            ${gemButtons ? `<div class="ing-row" style="margin-top:6px">${gemButtons}</div>` : ''}
+          </div>
+          <div class="item-actions">
+            ${curGem ? `<button type="button" class="ui-btn" data-action="unsocket-gem" data-id="${slot}">REMOVE</button>` : ''}
           </div>
         </div>
       `;
@@ -533,7 +811,9 @@ export class ModalUi {
     return `
       ${this._renderStatsStrip()}
       ${notice}
-      <div class="section-heading">ENHANCE EQUIPPED GEAR (+1 TO +5)</div>
+      <div class="section-heading">ISOTOPE GEM SOCKETING (${ownedGems.reduce((s, [, q]) => s + q, 0)} GEMS IN BAG)</div>
+      <div class="card-list">${socketRows}</div>
+      <div class="section-heading">ENHANCE (+1 TO +5) &amp; REFORGE AFFIXES</div>
       <div class="card-list">${enhanceHtml}</div>
       <div class="section-heading">FORGE BLUEPRINTS</div>
       <div class="card-list">${rows}</div>
@@ -543,8 +823,31 @@ export class ModalUi {
   _renderShopTab() {
     const inSafe = this.player.terrain.isInSafeZone(this.player.position);
     const notice = inSafe
-      ? '<div class="info-banner">Quartermaster Stall — Buy consumables, Alloy Scrap &amp; gear, or sell/salvage loot.</div>'
-      : '<div class="warn-banner">Visit Broker Nyla (Sanctuary) or Ranger Vance (Bunker 09) to trade.</div>';
+      ? '<div class="info-banner">Quartermaster Stall &amp; Wasteland Black Market — Buy rare Gems, Smuggled Gear, and Supplies.</div>'
+      : '<div class="warn-banner">Visit Broker Nyla (Sanctuary) or Ranger Vance (Bunker 09) for Standard Shop (Black Market works anywhere!).</div>';
+
+    // Auto-refresh Black Market if timer expired
+    if (Date.now() > (this.inventory.blackMarketNextRefresh || 0)) {
+      this.inventory.refreshBlackMarket(true);
+    }
+    const minsLeft = Math.max(1, Math.ceil(((this.inventory.blackMarketNextRefresh || Date.now()) - Date.now()) / 60000));
+    const bmHtml = (this.inventory.blackMarketDeals || []).map((deal) => {
+      const col = RARITY_COLORS[deal.rarity] || '#ffe475';
+      const can = !deal.bought && this.inventory.shards >= deal.price;
+      return `
+        <div class="item-card" style="border-left:3px solid ${col}">
+          <div class="item-main">
+            <div class="item-title"><strong style="color:${col}">${deal.name}</strong> <span class="qty-pill">${deal.kind.toUpperCase()}</span></div>
+            <div class="item-sub">${deal.desc}</div>
+          </div>
+          <div class="item-actions">
+            ${deal.bought
+              ? '<span class="tag-equipped">SOLD OUT</span>'
+              : `<button type="button" class="ui-btn primary" data-action="buy-bm" data-id="${deal.id}" ${can ? '' : 'disabled'}>BUY ${deal.price}◈</button>`}
+          </div>
+        </div>
+      `;
+    }).join('');
 
     const buyHtml = SHOP_STOCK.map((itemId) => {
       const def = ITEMS[itemId];
@@ -587,7 +890,12 @@ export class ModalUi {
     return `
       ${this._renderStatsStrip()}
       ${notice}
-      <div class="section-heading">BUY SUPPLIES &amp; GEAR</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 6px;gap:8px;flex-wrap:wrap">
+        <div class="section-heading" style="margin:0;color:#df87ff">☢ ROTATING WASTELAND BLACK MARKET (ROTATES IN ${minsLeft}m)</div>
+        <button type="button" class="ui-btn" data-action="refresh-bm" ${this.inventory.shards >= 25 ? '' : 'disabled'}>↻ RESTOCK (25◈)</button>
+      </div>
+      <div class="card-list">${bmHtml}</div>
+      <div class="section-heading">QUARTERMASTER SUPPLIES &amp; GEAR</div>
       <div class="card-list">${buyHtml}</div>
       <div class="section-heading">SELL OR SALVAGE LOOT</div>
       <div class="card-list">${sellHtml}</div>
@@ -661,6 +969,26 @@ export class ModalUi {
       </div>
     ` : '';
 
+    const titlesHtml = this.progression ? PLAYER_TITLES.map((t) => {
+      const unlocked = this.progression.isTitleUnlocked(t.id);
+      const active = this.progression.activeTitleId === t.id;
+      return `
+        <div class="item-card" style="border-left:3px solid ${active ? '#68fff0' : unlocked ? '#ffe066' : '#4d665f'}">
+          <div class="item-main">
+            <div class="item-title"><strong style="color:${unlocked ? '#fff2b0' : '#8ea395'}">«${t.name}»</strong></div>
+            <div class="item-sub">${t.req}</div>
+          </div>
+          <div class="item-actions">
+            ${active
+              ? '<span class="tag-equipped">EQUIPPED</span>'
+              : unlocked
+                ? `<button type="button" class="ui-btn primary" data-action="equip-title" data-id="${t.id}">EQUIP</button>`
+                : '<span class="tag-meta">LOCKED</span>'}
+          </div>
+        </div>
+      `;
+    }).join('') : '';
+
     const achHtml = this.progression ? ACHIEVEMENTS.map((a) => {
       const st = this.progression.achievements[a.id] || { progress: 0, unlocked: false };
       return `
@@ -691,6 +1019,8 @@ export class ModalUi {
         <span>Chelation Bay — Free full HP recovery &amp; Isotope flush inside Aegis Sanctuary or Bunker 09.</span>
         <button type="button" class="ui-btn primary" data-action="medic-heal" ${inSafe ? '' : 'disabled'}>FULL HEAL &amp; PURGE</button>
       </div>
+      <div class="section-heading">EQUIPPABLE PLAYER TITLES</div>
+      <div class="card-list">${titlesHtml}</div>
       <div class="section-heading">ACHIEVEMENTS</div>
       <div class="card-list">${achHtml}</div>
       <div class="section-heading">ARCHIVED BASIN LORE LOGS</div>
@@ -708,6 +1038,7 @@ export class ModalUi {
       <div class="save-actions">
         <button type="button" class="ui-btn primary" data-action="save-now">SAVE NOW</button>
         <button type="button" class="ui-btn" data-action="recall-home">TELEPORT TO LOBBY</button>
+        <button type="button" class="ui-btn" data-action="return-main-menu">MAIN MENU</button>
         <button type="button" class="ui-btn" data-action="export-save">EXPORT JSON</button>
         <button type="button" class="ui-btn" data-action="import-save">IMPORT JSON</button>
         <button type="button" class="ui-btn danger" data-action="reset-save">${resetLabel}</button>
@@ -774,10 +1105,28 @@ export class ModalUi {
       </button>
     `).join('');
 
+    const volPct = Math.round((this.sound?.volume ?? 0.7) * 100);
+    const muted = Boolean(this.sound?.muted);
+
     return `
       <div class="info-banner" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
         <span>Profile: <strong id="gfx-preset-badge">${this.graphicsSettings.getPresetLabel()}</strong> · ${hwLabel}</span>
         <button type="button" class="ui-btn" data-action="gfx-reset">RESET DEFAULTS</button>
+      </div>
+
+      <div class="section-heading">AUDIO &amp; SOUND</div>
+      <div class="gfx-list">
+        <div class="gfx-row">
+          <div class="gfx-meta">
+            <div class="gfx-label">Master Audio Volume</div>
+            <div class="gfx-sub">Controls ambient fallout hum, Geiger clicks, weapon bursts, and alerts.</div>
+          </div>
+          <div class="gfx-slider-wrap">
+            <button type="button" class="ui-btn ${muted ? 'danger' : 'primary'}" data-action="toggle-mute">${muted ? '🔇 MUTED' : '🔊 ON'}</button>
+            <input type="range" class="gfx-range" data-audio-vol="1" min="0" max="1" step="0.05" value="${this.sound?.volume ?? 0.7}" />
+            <span class="gfx-val" id="audio-vol-val">${volPct}%</span>
+          </div>
+        </div>
       </div>
 
       <div class="section-heading">QUALITY PRESET</div>
@@ -829,16 +1178,20 @@ export class ModalUi {
 
   render() {
     const availPts = this.progression ? this.progression.getAvailableTalentPoints() : 0;
-    const tabs = [
-      ['bag', 'BAG & GEAR'],
-      ['skills', availPts > 0 ? `SKILLS (${availPts})` : 'SKILLS'],
-      ['quests', 'QUESTS'],
-      ['craft', 'FORGE'],
-      ['shop', 'SHOP'],
-      ['codex', 'CODEX & MED'],
-      ['graphics', 'GRAPHICS'],
-      ['save', 'SAVE'],
-    ];
+    const tabs = this.mainMenuUi?.isOpen
+      ? [['graphics', 'GRAPHICS & AUDIO']]
+      : [
+          ['bag', 'BAG & GEAR'],
+          ['skills', availPts > 0 ? `SKILLS (${availPts})` : 'SKILLS'],
+          ['rifts', 'RIFTS'],
+          ['craft', 'FORGE'],
+          ['shop', 'SHOP'],
+          ['garage', 'GARAGE'],
+          ['quests', 'QUESTS'],
+          ['codex', 'CODEX & MED'],
+          ['graphics', 'SETTINGS'],
+          ['save', 'SAVE'],
+        ];
 
     this.tabsEl.innerHTML = tabs.map(([id, label]) => `
       <button type="button" class="tab-btn ${this.activeTab === id ? 'active' : ''}" data-tab="${id}">${label}</button>
@@ -848,19 +1201,27 @@ export class ModalUi {
       this.titleEl.textContent = `${this.npcContext.name} — ${this.npcContext.title}`;
       this.subtitleEl.textContent = `"${this.npcContext.greeting}"`;
     } else if (this.activeTab === 'graphics') {
-      this.titleEl.textContent = 'GRAPHICS & DISPLAY SETTINGS';
+      this.titleEl.textContent = 'GRAPHICS & AUDIO SETTINGS';
       this.subtitleEl.textContent = 'Changes apply live and save automatically (Hotkeys: G / O / 0).';
     } else if (this.activeTab === 'skills') {
       this.titleEl.textContent = 'CLASS & TALENT TREE';
       this.subtitleEl.textContent = 'Switch combat classes freely and spend Talent Points (Hotkey: K).';
+    } else if (this.activeTab === 'rifts') {
+      this.titleEl.textContent = 'INSTANCED RAID RIFTS';
+      this.subtitleEl.textContent = 'Solo 3-wave gauntlets + Mega-Bosses with guaranteed Isotope Gems & Epic/Legendary Gear.';
+    } else if (this.activeTab === 'garage') {
+      this.titleEl.textContent = 'HOVER-SKIFF & BIT-07 DRONE GARAGE';
+      this.subtitleEl.textContent = 'Upgrade Skiff Turbo Thrusters, unlock paint finishes, and switch BIT-07 combat AI.';
     } else {
-      this.titleEl.textContent = 'ASHLINE FIELD TERMINAL';
-      this.subtitleEl.textContent = 'Gear, Skills, Quests, Bounties, Forge Enhancement, Codex, and Settings.';
+      this.titleEl.textContent = 'ASHLINE FIELD TERMINAL v4.0';
+      this.subtitleEl.textContent = 'Gear Sets, Weapon Styles, Raid Rifts, Isotope Gems, Black Market, Garage & Settings.';
     }
 
     let content = '';
     if (this.activeTab === 'bag') content = this._renderBagTab();
     else if (this.activeTab === 'skills') content = this._renderSkillsTab();
+    else if (this.activeTab === 'rifts') content = this._renderRiftsTab();
+    else if (this.activeTab === 'garage') content = this._renderGarageTab();
     else if (this.activeTab === 'craft') content = this._renderCraftTab();
     else if (this.activeTab === 'shop') content = this._renderShopTab();
     else if (this.activeTab === 'quests') content = this._renderQuestsTab();

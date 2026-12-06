@@ -20,14 +20,16 @@ export class WorldEventSystem {
     this.hud = hud;
     this.skyBackdrop = skyBackdrop;
 
-    // Periodic Fallout Storm state
+    // Dynamic Weather cycle: 'clear' | 'acid_rain' | 'fallout_storm'
+    this.weather = 'clear';
     this.stormActive = false;
-    this.stormTimer = 42; // First storm hits ~42s in so player experiences radioactive weather early!
-    this.stormDuration = 26;
+    this.stormTimer = 28; // First radioactive weather hits ~28s in!
+    this.stormDuration = 28;
+    this.activityFeed = null;
 
     // Dynamic World Event state
     this.activeEvent = null;
-    this.nextEventTimer = 18; // First world event spawns 18s after start!
+    this.nextEventTimer = 16;
 
     this._buildEventBeacon();
   }
@@ -69,7 +71,6 @@ export class WorldEventSystem {
   }
 
   _spawnEvent(player) {
-    // Pick an event tier roughly matched to player's level (but slightly adventurous)
     const pLvl = player?.level || 1;
     const candidates = EVENT_SPOTS.filter((e) => e.tier <= pLvl + 3);
     const pick = candidates[Math.floor(Math.random() * candidates.length)] || EVENT_SPOTS[0];
@@ -83,7 +84,7 @@ export class WorldEventSystem {
       const a = (idx / pick.kinds.length) * Math.PI * 2;
       const ex = pick.x + Math.cos(a) * 5.5;
       const ez = pick.z + Math.sin(a) * 5.5;
-      const enemy = this.enemyManager.spawnEventEnemy(kind, ex, ez);
+      const enemy = this.enemyManager.spawnEventEnemy(kind, ex, ez, false);
       if (enemy) spawnedIds.push(enemy.id);
     });
 
@@ -96,34 +97,38 @@ export class WorldEventSystem {
 
     this.sound?.playNpcGreet();
     this.hud?.showZoneBanner('WORLD EVENT ACTIVE', `${pick.name} · Check Map (M) for Golden Beacon!`, '#ffd56e');
+    this.activityFeed?.push('WORLD', `Live Event: ${pick.name} has begun!`, '#ffe066');
   }
 
   _completeEvent(player) {
     const ev = this.activeEvent;
     if (!ev) return;
 
-    const xpReward = 140 + ev.tier * 45;
-    const shardReward = 65 + ev.tier * 25;
-    const gear = this.interactiveProps.inventory.rollGearDrop(ev.tier + 1, true, 0.35);
+    const diffMult = this.progression?.getDifficultyDef().rewardMult || 1.0;
+    const xpReward = Math.round((150 + ev.tier * 48) * diffMult);
+    const shardReward = Math.round((70 + ev.tier * 28) * diffMult);
+    const gear = this.interactiveProps.inventory.rollGearDrop(ev.tier + 1, true, 0.4);
+    const gem = this.interactiveProps.inventory.rollGemDrop(ev.tier >= 5 ? 'epic' : 'rare');
 
     this.interactiveProps.spawnLootDrop(
       new THREE.Vector3(ev.x, this.terrain.getHeight(ev.x, ev.z), ev.z),
       { shards: shardReward, gear, rarity: gear?.rarity || 'epic' },
     );
     if (player && !player.isDead) player.gainXp(xpReward);
-    this.progression?.addReputation(85);
+    this.progression?.addReputation(95);
     this.progression?.recordActivity('event', 'any', 1);
 
-    this.sound?.playLevelUp();
+    this.sound?.playLegendaryDrop();
     this.hud?.showZoneBanner(
       'WORLD EVENT CLEARED!',
-      `${ev.name} · +${xpReward} XP · +${shardReward}◈ · Bonus Gear Dropped!`,
+      `${ev.name} · +${xpReward} XP · +${shardReward}◈ · Gem: ${gem?.name}!`,
       '#ffb84d',
     );
+    this.activityFeed?.push('LOOT', `Event Cleared! Obtained ${gem?.name} & ${gear?.name}!`, '#ffb84d');
 
     this.beaconGroup.visible = false;
     this.activeEvent = null;
-    this.nextEventTimer = 65;
+    this.nextEventTimer = 60;
   }
 
   _expireEvent() {
@@ -131,7 +136,7 @@ export class WorldEventSystem {
     this.enemyManager.despawnEventEnemies(this.activeEvent.enemyIds);
     this.beaconGroup.visible = false;
     this.activeEvent = null;
-    this.nextEventTimer = 45;
+    this.nextEventTimer = 42;
   }
 
   getActiveEventSummary(playerPos) {
@@ -155,23 +160,28 @@ export class WorldEventSystem {
   }
 
   update(dt, elapsed, player) {
-    // 1. Fallout Storm cycle
+    // 1. Dynamic Radioactive Weather cycle (Clear -> Acid Rain / Fallout Storm)
     this.stormTimer -= dt;
-    if (!this.stormActive && this.stormTimer <= 0) {
+    if (this.weather === 'clear' && this.stormTimer <= 0) {
+      const isHeavy = Math.random() < 0.55;
+      this.weather = isHeavy ? 'fallout_storm' : 'acid_rain';
       this.stormActive = true;
       this.stormTimer = this.stormDuration;
-      this.skyBackdrop?.setStormIntensity(1.0);
+      this.skyBackdrop?.setWeather(this.weather);
       this.sound?.playBossSlam();
-      this.hud?.showZoneBanner(
-        '☢ FALLOUT STORM INCOMING',
-        'Heavy Radiation Outdoors · +50% XP & Shards Bonus During Storm!',
-        '#b8ff3d',
-      );
-    } else if (this.stormActive && this.stormTimer <= 0) {
+      if (isHeavy) {
+        this.hud?.showZoneBanner('☢ FALLOUT STORM', 'Heavy Radiation Outdoors · +50% XP & Shards Bonus!', '#b8ff3d');
+        this.activityFeed?.push('RAD', '☢ FALLOUT STORM sweeping the basin (+50% XP & Shards)!', '#c4ff4d');
+      } else {
+        this.hud?.showZoneBanner('☢ ACID RAIN', 'Toxic Downpour · +35% XP & Shards Outdoors!', '#9eff57');
+        this.activityFeed?.push('RAD', '☢ Acid Rain pouring across the wasteland (+35% XP)!', '#9eff57');
+      }
+    } else if (this.weather !== 'clear' && this.stormTimer <= 0) {
+      this.weather = 'clear';
       this.stormActive = false;
-      this.stormTimer = 78 + Math.random() * 25;
-      this.skyBackdrop?.setStormIntensity(0.0);
-      this.hud?.showZoneBanner('FALLOUT STORM CLEARED', 'Ambient radiation returning to baseline', '#a8e6c8');
+      this.stormTimer = 62 + Math.random() * 25;
+      this.skyBackdrop?.setWeather('clear');
+      this.activityFeed?.push('RAD', 'Radioactive weather front cleared.', '#a8e6c8');
     }
 
     // 2. Dynamic World Event cycle

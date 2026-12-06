@@ -109,6 +109,8 @@ export class SkyBackdrop {
     this.elapsed = 0;
     this.stormIntensity = 0;
     this.targetStormIntensity = 0;
+    this.weatherMode = 'clear'; // 'clear' | 'acid_rain' | 'fallout_storm'
+    this.dayTime = 0.22; // 0..1 full cycle (~4.5 min per day-night cycle; starts at Toxic Dawn/Noon)
     this.sunDir = new THREE.Vector3(0.48, 0.25, -0.84).normalize();
 
     this._buildSkyDome();
@@ -117,6 +119,45 @@ export class SkyBackdrop {
     this._buildHorizonMountainsAndSkyline();
     this._buildClouds();
     this._buildFalloutAshAndEmbers();
+    this._buildAcidRain();
+  }
+
+  getTimePhase() {
+    const t = this.dayTime % 1;
+    if (t < 0.22) return { id: 'dawn', name: 'Toxic Dawn', isNight: false, sunMult: 0.92, hemiMult: 0.95, tintHex: 0xf4e4b8 };
+    if (t < 0.56) return { id: 'noon', name: 'Fallout Noon', isNight: false, sunMult: 1.08, hemiMult: 1.05, tintHex: 0xf2f5d8 };
+    if (t < 0.76) return { id: 'dusk', name: 'Amber Dusk', isNight: false, sunMult: 0.85, hemiMult: 0.9, tintHex: 0xf2c68a };
+    return { id: 'night', name: 'Cherenkov Night (+25% Loot)', isNight: true, sunMult: 0.42, hemiMult: 0.68, tintHex: 0x8ad498 };
+  }
+
+  setWeather(mode) {
+    this.weatherMode = mode || 'clear';
+    this.targetStormIntensity = mode === 'fallout_storm' ? 1.0 : mode === 'acid_rain' ? 0.55 : 0.0;
+  }
+
+  _buildAcidRain() {
+    const count = 260;
+    const positions = new Float32Array(count * 6); // 2 vertices per rain streak
+    this.rainSeeds = [];
+    for (let i = 0; i < count; i++) {
+      const rx = (Math.random() - 0.5) * 68;
+      const ry = Math.random() * 22 + 1;
+      const rz = (Math.random() - 0.5) * 68;
+      this.rainSeeds.push({ rx, ry, rz, speed: 24 + Math.random() * 14 });
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.LineBasicMaterial({
+      color: 0xaaff44,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.acidRain = new THREE.LineSegments(geo, mat);
+    this.acidRain.visible = false;
+    this.acidRain.frustumCulled = false;
+    this.scene.add(this.acidRain);
   }
 
   _buildSkyDome() {
@@ -380,11 +421,14 @@ export class SkyBackdrop {
 
   update(dt, playerPos) {
     this.elapsed += dt;
+    // Full Day/Night cycle takes ~240 seconds (4 min) so players experience Dawn, Noon, Dusk, and glowing Cherenkov Night!
+    this.dayTime = (this.dayTime + dt / 240) % 1;
     this.stormIntensity = THREE.MathUtils.lerp(this.stormIntensity, this.targetStormIntensity, Math.min(1, dt * 1.4));
 
+    const isNight = this.getTimePhase().isNight;
     for (const mat of this.auroraMats) {
       mat.uniforms.uTime.value = this.elapsed * (1 + this.stormIntensity * 0.9);
-      mat.uniforms.uOpacity.value = 0.28 + this.stormIntensity * 0.34;
+      mat.uniforms.uOpacity.value = (isNight ? 0.54 : 0.28) + this.stormIntensity * 0.34;
     }
 
     const px = playerPos ? playerPos.x : 0;
@@ -405,8 +449,8 @@ export class SkyBackdrop {
 
     if (this.motes && this.motes.visible) {
       const stormBoost = 1 + this.stormIntensity * 3.8;
-      this.moteMat.opacity = 0.62 + this.stormIntensity * 0.32;
-      this.moteMat.size = 0.44 + this.stormIntensity * 0.28;
+      this.moteMat.opacity = (isNight ? 0.84 : 0.65) + this.stormIntensity * 0.25;
+      this.moteMat.size = 0.46 + this.stormIntensity * 0.28;
 
       const half = this.moteBoxHalf;
       const span = half * 2;
@@ -426,6 +470,32 @@ export class SkyBackdrop {
         posAttr.setXYZ(i, px + s.rx, py + s.ry, pz + s.rz);
       }
       posAttr.needsUpdate = true;
+    }
+
+    // Green Acid Rain streaks during acid_rain or fallout_storm
+    if (this.acidRain) {
+      const showRain = this.motes?.visible && (this.weatherMode === 'acid_rain' || this.weatherMode === 'fallout_storm');
+      this.acidRain.visible = Boolean(showRain);
+      if (showRain) {
+        const attr = this.acidRain.geometry.attributes.position;
+        const arr = attr.array;
+        const wind = this.weatherMode === 'fallout_storm' ? 7.5 : 3.2;
+        for (let i = 0; i < this.rainSeeds.length; i++) {
+          const rs = this.rainSeeds[i];
+          rs.ry -= rs.speed * dt;
+          rs.rx += wind * dt;
+          if (rs.ry < 0.2) { rs.ry += 22; rs.rx = (Math.random() - 0.5) * 68; rs.rz = (Math.random() - 0.5) * 68; }
+          if (rs.rx > 34) rs.rx -= 68;
+          const idx = i * 6;
+          arr[idx] = px + rs.rx;
+          arr[idx + 1] = py + rs.ry;
+          arr[idx + 2] = pz + rs.rz;
+          arr[idx + 3] = px + rs.rx + wind * 0.04;
+          arr[idx + 4] = py + rs.ry - 1.15;
+          arr[idx + 5] = pz + rs.rz;
+        }
+        attr.needsUpdate = true;
+      }
     }
   }
 }

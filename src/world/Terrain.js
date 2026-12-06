@@ -6,9 +6,11 @@ import {
   createCorrugatedMetalPbr,
   createWoodPbr,
   createSoftGlowTexture,
+  createNuclearSignTexture,
+  createToxicMistTexture,
 } from '../graphics/PbrTextures.js';
 import { StaticBatcher } from '../graphics/GeometryMerge.js';
-import { ZONES, WAYPOINTS, WORLD_RADIUS } from '../data/GameData.js';
+import { ZONES, WAYPOINTS, WORLD_RADIUS, RAID_RIFTS } from '../data/GameData.js';
 
 const SHIELD_DOME_VERT = `
   varying vec2 vUv;
@@ -162,6 +164,12 @@ export class Terrain {
     this.sporeSystems = [];
     this.waypointVisuals = new Map();
     this.coolingPlumes = [];
+    this.toxicMists = [];
+    this.godRays = [];
+    this.radArcs = [];
+    this.riftPortals = [];
+    this.riftArenaCenter = new THREE.Vector3(0, 0, 340);
+    this.riftArenaRadius = 26;
     this.grassMat = null;
 
     this.concretePbr = createConcretePbr();
@@ -182,6 +190,7 @@ export class Terrain {
     this._buildBossCaldera();
     this._buildOutskirtsAndFissures();
     this._buildWaypointBeacons();
+    this._buildRadioactiveAtmosphereAndRifts();
     this._buildInstancedFoliageAndRubble();
 
     const staticBatcher = new StaticBatcher();
@@ -190,7 +199,9 @@ export class Terrain {
   }
 
   getHeight(x, z) {
-    // Flatten towns, boss arena, and major hubs cleanly
+    // Dedicated flat enclosed Instanced Raid Rift Arena at (0, 340)
+    if (z > 290) return 0;
+
     const flatSanctuary = THREE.MathUtils.smoothstep(Math.hypot(x, z), 21, 34);
     const flatBunker = THREE.MathUtils.smoothstep(Math.hypot(x + 16, z + 138), 19, 32);
     const flatCaldera = THREE.MathUtils.smoothstep(Math.hypot(x, z + 212), 24, 38);
@@ -206,7 +217,6 @@ export class Terrain {
         Math.cos(x * 0.11 - z * 0.09) * 0.35) *
       flatMask;
 
-    // Gradual northern volcanic ridge rise
     const northRidge = THREE.MathUtils.smoothstep(-z, 130, 210) * 3.8;
 
     // Sunken radioactive craters
@@ -1100,9 +1110,232 @@ export class Terrain {
     const showAtmo = s.atmosphereShaders !== false;
     for (const sc of this.shieldCurtains) sc.visible = showAtmo;
     for (const sys of this.sporeSystems) sys.points.visible = showAtmo && s.particles !== 'off';
+    for (const m of this.toxicMists) m.sprite.visible = showAtmo;
+    for (const gr of this.godRays) gr.visible = showAtmo;
+    for (const arc of this.radArcs) arc.line.visible = showAtmo;
+  }
+
+  _buildRadioactiveAtmosphereAndRifts() {
+    // 1. Nuclear ☢ Hazard Warning Signs along exits, roads, and hot zones
+    const signTex = createNuclearSignTexture();
+    const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.55, metalness: 0.15 });
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x3b423c, metalness: 0.6, roughness: 0.45 });
+    const signCoords = [
+      { x: 5.8, z: -26.5, rotY: 0 },       // North Sanctuary exit
+      { x: 26.5, z: 5.5, rotY: -Math.PI / 2 }, // East exit
+      { x: -26.5, z: -5.5, rotY: Math.PI / 2 }, // West exit
+      { x: 82, z: -46, rotY: -0.6 },       // Isotope Crater warning
+      { x: -84, z: -72, rotY: 0.7 },       // Toxic Mire warning
+      { x: 118, z: -132, rotY: -0.5 },     // Meltdown Reactor warning
+      { x: -58, z: 24, rotY: 1.2 },        // Sunken Highway warning
+      { x: 12, z: -182, rotY: 0 },         // Caldera warning
+    ];
+    for (const sc of signCoords) {
+      const y = this.getHeight(sc.x, sc.z);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 3.2, 6), postMat);
+      post.position.set(sc.x, y + 1.6, sc.z);
+      this.staticRoot.add(post);
+
+      const board = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.75, 0.12), signMat);
+      board.position.set(sc.x, y + 3.05, sc.z);
+      board.rotation.y = sc.rotY;
+      board.rotation.z = (sc.x % 2 === 0 ? 1 : -1) * 0.06;
+      board.castShadow = true;
+      this.staticRoot.add(board);
+    }
+
+    // 2. Glowing Radioactive Sludge River flowing from Meltdown Reactor -> Isotope Crater
+    const riverMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.75, 1.85, 0.28),
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const riverPts = [
+      [145, -152], [136, -134], [126, -114], [118, -94], [110, -76],
+    ];
+    for (let i = 0; i < riverPts.length - 1; i++) {
+      const [x1, z1] = riverPts[i];
+      const [x2, z2] = riverPts[i + 1];
+      const mx = (x1 + x2) * 0.5;
+      const mz = (z1 + z2) * 0.5;
+      const len = Math.hypot(x2 - x1, z2 - z1) + 2.5;
+      const ang = Math.atan2(x2 - x1, z2 - z1);
+      const my = this.getHeight(mx, mz);
+      const seg = new THREE.Mesh(new THREE.PlaneGeometry(5.6, len), riverMat);
+      seg.rotation.x = -Math.PI / 2;
+      seg.rotation.z = -ang;
+      seg.position.set(mx, my + 0.18, mz);
+      this.scene.add(seg);
+    }
+
+    // 3. Volumetric Green Radiation God-Ray Cones over major fallout zones
+    const raySpots = [
+      { x: 145, z: -158, rTop: 6, rBot: 22, h: 66, col: 0xaaff44, op: 0.13 },
+      { x: 108, z: -68, rTop: 5, rBot: 17, h: 52, col: 0x8eff4a, op: 0.12 },
+      { x: -108, z: -92, rTop: 5, rBot: 16, h: 48, col: 0x6ef278, op: 0.11 },
+      { x: 0, z: -212, rTop: 6, rBot: 20, h: 60, col: 0xd06cff, op: 0.12 },
+    ];
+    for (const rs of raySpots) {
+      const y = this.getHeight(rs.x, rs.z);
+      const ray = new THREE.Mesh(
+        new THREE.CylinderGeometry(rs.rTop, rs.rBot, rs.h, 16, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: rs.col,
+          transparent: true,
+          opacity: rs.op,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        }),
+      );
+      ray.position.set(rs.x, y + rs.h * 0.5 - 1, rs.z);
+      this.scene.add(ray);
+      this.godRays.push(ray);
+    }
+
+    // 4. Swirling Low-Lying Toxic Ground Mist sprites across radioactive zones
+    const mistTex = createToxicMistTexture();
+    for (const rz of this.radZones) {
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + rz.x * 0.1;
+        const d = rz.radius * 0.42;
+        const mx = rz.x + Math.cos(a) * d;
+        const mz = rz.z + Math.sin(a) * d;
+        const my = this.getHeight(mx, mz) + 2.2;
+        const sp = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: mistTex,
+            color: new THREE.Color(0.95, 1.45, 0.52),
+            transparent: true,
+            opacity: 0.36,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          }),
+        );
+        sp.position.set(mx, my, mz);
+        const sc = rz.radius * 0.95;
+        sp.scale.set(sc, sc * 0.42, 1);
+        this.scene.add(sp);
+        this.toxicMists.push({ sprite: sp, baseX: mx, baseZ: mz, baseY: my, phase: i * 2.1 + rz.x * 0.05 });
+      }
+    }
+
+    // 5. Crackling Radioactive Lightning Arcs at Meltdown Core & Caldera
+    const arcCenters = [
+      { x: 145, z: -158, col: 0xb8ff3d },
+      { x: 108, z: -68, col: 0x8eff4a },
+      { x: 0, z: -212, col: 0xe078ff },
+    ];
+    for (const ac of arcCenters) {
+      const pts = [];
+      for (let k = 0; k < 7; k++) pts.push(new THREE.Vector3(ac.x, k * 2.5, ac.z));
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const line = new THREE.Line(
+        geo,
+        new THREE.LineBasicMaterial({ color: ac.col, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending }),
+      );
+      this.scene.add(line);
+      this.radArcs.push({ line, x: ac.x, z: ac.z, y: this.getHeight(ac.x, ac.z), timer: Math.random() });
+    }
+
+    // 6. 3 Glowing Raid Rift Portals right outside Aegis Sanctuary's North Gate (instant dungeon action!)
+    const portalXs = [-10, 0, 10];
+    RAID_RIFTS.forEach((rift, idx) => {
+      const px = portalXs[idx];
+      const pz = -31;
+      const py = this.getHeight(px, pz);
+      const group = new THREE.Group();
+      group.position.set(px, py, pz);
+
+      const col = new THREE.Color(rift.color);
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(2.1, 0.22, 10, 28),
+        new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 2.6, roughness: 0.2 }),
+      );
+      ring.position.y = 2.6;
+      group.add(ring);
+
+      const vortex = new THREE.Mesh(
+        new THREE.CircleGeometry(1.9, 24),
+        new THREE.MeshBasicMaterial({
+          color: col,
+          transparent: true,
+          opacity: 0.36,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      vortex.position.y = 2.6;
+      group.add(vortex);
+
+      const plinth = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.4, 2.8, 0.4, 12),
+        new THREE.MeshStandardMaterial({ color: 0x333c3a, metalness: 0.55, roughness: 0.45 }),
+      );
+      plinth.position.y = 0.2;
+      group.add(plinth);
+
+      this.scene.add(group);
+      this.riftPortals.push({ rift, group, ring, vortex, position: new THREE.Vector3(px, py, pz) });
+    });
+
+    // 7. Dedicated Enclosed Instanced Raid Rift Arena at (0, 0, 340)
+    const ac = this.riftArenaCenter;
+    const floor = new THREE.Mesh(
+      new THREE.CylinderGeometry(this.riftArenaRadius + 1, this.riftArenaRadius + 2, 0.6, 36),
+      new THREE.MeshStandardMaterial({ map: this.concretePbr.map, color: 0x2a362e, roughness: 0.82, metalness: 0.2 }),
+    );
+    floor.position.set(ac.x, -0.3, ac.z);
+    floor.receiveShadow = true;
+    this.scene.add(floor);
+
+    const arenaRing = new THREE.Mesh(
+      new THREE.RingGeometry(this.riftArenaRadius - 0.8, this.riftArenaRadius, 48),
+      new THREE.MeshBasicMaterial({ color: 0xa8ff4a, transparent: true, opacity: 0.65, side: THREE.DoubleSide }),
+    );
+    arenaRing.rotation.x = -Math.PI / 2;
+    arenaRing.position.set(ac.x, 0.08, ac.z);
+    this.scene.add(arenaRing);
+
+    const wallPillars = 16;
+    const pMat = new THREE.MeshStandardMaterial({ color: 0x35423c, metalness: 0.6, roughness: 0.4 });
+    const gMat = new THREE.MeshStandardMaterial({ color: 0xa6ff44, emissive: 0x7eff24, emissiveIntensity: 2.5 });
+    for (let i = 0; i < wallPillars; i++) {
+      const a = (i / wallPillars) * Math.PI * 2;
+      const wx = ac.x + Math.cos(a) * (this.riftArenaRadius + 0.6);
+      const wz = ac.z + Math.sin(a) * (this.riftArenaRadius + 0.6);
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(2.2, 11, 2.2), pMat);
+      pillar.position.set(wx, 5.5, wz);
+      pillar.rotation.y = -a;
+      this.staticRoot.add(pillar);
+
+      const core = new THREE.Mesh(new THREE.BoxGeometry(0.5, 9, 0.5), gMat);
+      core.position.set(ac.x + Math.cos(a) * (this.riftArenaRadius - 0.5), 4.8, ac.z + Math.sin(a) * (this.riftArenaRadius - 0.5));
+      this.staticRoot.add(core);
+    }
+  }
+
+  getNearestRiftPortal(playerPos) {
+    let best = null;
+    let bestD = 4.2;
+    for (const p of this.riftPortals) {
+      const d = p.position.distanceTo(playerPos);
+      if (d < bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+    return best;
   }
 
   isPointBlocked(x, z, radius = 0.3) {
+    if (z > 290) {
+      return Math.hypot(x - this.riftArenaCenter.x, z - this.riftArenaCenter.z) > this.riftArenaRadius - radius;
+    }
     if (Math.hypot(x, z) > this.worldRadius - radius) return true;
     for (const c of this.circleObstacles) {
       const dx = x - c.x;
@@ -1117,6 +1350,19 @@ export class Terrain {
   }
 
   resolveObstacles(pos, radius = 0.55) {
+    // Dedicated boundary clamp when inside the Instanced Raid Rift Arena
+    if (pos.z > 290) {
+      const dx = pos.x - this.riftArenaCenter.x;
+      const dz = pos.z - this.riftArenaCenter.z;
+      const r = Math.hypot(dx, dz);
+      const maxR = this.riftArenaRadius - radius - 0.6;
+      if (r > maxR && r > 0.001) {
+        pos.x = this.riftArenaCenter.x + (dx / r) * maxR;
+        pos.z = this.riftArenaCenter.z + (dz / r) * maxR;
+      }
+      return;
+    }
+
     for (const c of this.circleObstacles) {
       const dx = pos.x - c.x;
       const dz = pos.z - c.z;
@@ -1163,10 +1409,42 @@ export class Terrain {
       vis.crystal.position.y = vis.baseY + Math.sin(elapsed * 2.6) * 0.25;
     }
 
+    for (const p of this.riftPortals) {
+      p.ring.rotation.z += dt * 1.4;
+      p.vortex.material.opacity = 0.28 + Math.sin(elapsed * 3.5) * 0.1;
+    }
+
     for (const p of this.coolingPlumes) {
       p.sprite.position.y = p.baseY + Math.sin(elapsed * 1.1 + p.phase) * 1.8;
       const sc = 21 + Math.sin(elapsed * 0.9 + p.phase) * 3.5;
       p.sprite.scale.set(sc, sc * 0.82, 1);
+    }
+
+    for (const m of this.toxicMists) {
+      if (!m.sprite.visible) continue;
+      m.sprite.position.x = m.baseX + Math.sin(elapsed * 0.45 + m.phase) * 2.2;
+      m.sprite.position.z = m.baseZ + Math.cos(elapsed * 0.38 + m.phase) * 2.2;
+      m.sprite.material.opacity = 0.28 + Math.sin(elapsed * 0.9 + m.phase) * 0.1;
+    }
+
+    // Crackling radioactive lightning bolts
+    for (const arc of this.radArcs) {
+      if (!arc.line.visible) continue;
+      arc.timer -= dt;
+      if (arc.timer <= 0) {
+        arc.timer = 0.12 + Math.random() * 0.22;
+        const pos = arc.line.geometry.attributes.position;
+        for (let k = 0; k < pos.count; k++) {
+          const jitter = k === 0 ? 0 : 2.6;
+          pos.setXYZ(
+            k,
+            arc.x + (Math.random() - 0.5) * jitter * 2,
+            arc.y + 2 + k * 3.2,
+            arc.z + (Math.random() - 0.5) * jitter * 2,
+          );
+        }
+        pos.needsUpdate = true;
+      }
     }
 
     for (const sys of this.sporeSystems) {

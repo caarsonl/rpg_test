@@ -1,3 +1,4 @@
+const SAVE_KEY_V4 = 'ashline_rpg_save_v4';
 const SAVE_KEY_V3 = 'ashline_rpg_save_v3';
 const SAVE_KEY_V2 = 'ashline_rpg_save_v2';
 
@@ -8,12 +9,41 @@ export class SaveSystem {
     this.quests = quests;
     this.progression = progression;
     this.lastSavedAt = null;
-    this.migratedFromV2 = false;
+    this.migratedFromLegacy = false;
+  }
+
+  hasSavedGame() {
+    try {
+      return Boolean(
+        localStorage.getItem(SAVE_KEY_V4) ||
+        localStorage.getItem(SAVE_KEY_V3) ||
+        localStorage.getItem(SAVE_KEY_V2),
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  peekSummary() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY_V4) || localStorage.getItem(SAVE_KEY_V3) || localStorage.getItem(SAVE_KEY_V2);
+      if (!raw) return null;
+      const d = JSON.parse(raw);
+      return {
+        name: d.progression?.characterName || 'Runner-01',
+        level: d.player?.level || 1,
+        classId: d.progression?.classId || 'vanguard',
+        shards: d.inventory?.shards || 0,
+        savedAt: d.savedAt || null,
+      };
+    } catch {
+      return null;
+    }
   }
 
   buildPayload() {
     return {
-      version: 3,
+      version: 4,
       savedAt: Date.now(),
       player: this.player.serialize(),
       inventory: this.inventory.serialize(),
@@ -25,7 +55,7 @@ export class SaveSystem {
   save() {
     try {
       const payload = this.buildPayload();
-      localStorage.setItem(SAVE_KEY_V3, JSON.stringify(payload));
+      localStorage.setItem(SAVE_KEY_V4, JSON.stringify(payload));
       this.lastSavedAt = payload.savedAt;
       return true;
     } catch {
@@ -35,18 +65,16 @@ export class SaveSystem {
 
   load() {
     try {
-      const rawV3 = localStorage.getItem(SAVE_KEY_V3);
-      if (rawV3) {
-        const data = JSON.parse(rawV3);
-        return this.applyPayload(data, false);
+      const rawV4 = localStorage.getItem(SAVE_KEY_V4);
+      if (rawV4) {
+        return this.applyPayload(JSON.parse(rawV4), false);
       }
-      // Auto-migrate existing v2 save seamlessly (keeps level, shards, items, resets position safely to Sanctuary)
-      const rawV2 = localStorage.getItem(SAVE_KEY_V2);
-      if (rawV2) {
-        const data = JSON.parse(rawV2);
-        const ok = this.applyPayload(data, true);
+      const rawLegacy = localStorage.getItem(SAVE_KEY_V3) || localStorage.getItem(SAVE_KEY_V2);
+      if (rawLegacy) {
+        const data = JSON.parse(rawLegacy);
+        const ok = this.applyPayload(data, Boolean(data?.version && data.version < 3));
         if (ok) {
-          this.migratedFromV2 = true;
+          this.migratedFromLegacy = true;
           this.save();
         }
         return ok;
@@ -57,10 +85,9 @@ export class SaveSystem {
     }
   }
 
-  applyPayload(data, isMigration = false) {
+  applyPayload(data, resetPos = false) {
     if (!data || typeof data !== 'object') return false;
     if (!data.player && !data.inventory && !data.quests) return false;
-    const isV2 = isMigration || (data.version && data.version < 3);
 
     if (data.progression && this.progression) {
       this.progression.deserialize(data.progression);
@@ -68,10 +95,9 @@ export class SaveSystem {
     if (data.inventory) this.inventory.deserialize(data.inventory);
     if (data.player) {
       const playerCopy = { ...data.player };
-      // Reset player cleanly into Aegis Sanctuary when migrating from old v2 coordinates
-      if (isV2) {
+      if (resetPos || (data.version && data.version < 3)) {
         playerCopy.x = 0;
-        playerCopy.z = 11;
+        playerCopy.z = 10;
       }
       this.player.deserialize(playerCopy);
     }
@@ -97,6 +123,7 @@ export class SaveSystem {
 
   clearSave() {
     try {
+      localStorage.removeItem(SAVE_KEY_V4);
       localStorage.removeItem(SAVE_KEY_V3);
       localStorage.removeItem(SAVE_KEY_V2);
     } catch {

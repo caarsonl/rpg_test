@@ -495,3 +495,92 @@ export function createEnvironmentMap(renderer) {
 
   return rt.texture;
 }
+
+let cachedNuclearSignTex = null;
+export function createNuclearSignTexture() {
+  if (cachedNuclearSignTex) return cachedNuclearSignTex;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  // Weathered caution yellow background with black diagonal hazard border
+  ctx.fillStyle = '#d4b528';
+  ctx.fillRect(0, 0, size, size);
+
+  ctx.strokeStyle = '#181a14';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(10, 10, size - 20, size - 20);
+
+  // Diagonal warning stripes along top & bottom
+  ctx.fillStyle = '#181a14';
+  for (let i = -2; i < 12; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * 28, 0);
+    ctx.lineTo(i * 28 + 14, 0);
+    ctx.lineTo(i * 28 + 2, 24);
+    ctx.lineTo(i * 28 - 12, 24);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(i * 28, size - 24);
+    ctx.lineTo(i * 28 + 14, size - 24);
+    ctx.lineTo(i * 28 + 2, size);
+    ctx.lineTo(i * 28 - 12, size);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Iconic 3-blade radioactive trefoil symbol
+  const cx = size / 2;
+  const cy = size / 2 - 4;
+  ctx.fillStyle = '#141710';
+  for (let b = 0; b < 3; b++) {
+    const startA = -Math.PI / 2 + b * ((Math.PI * 2) / 3) - 0.52;
+    const endA = startA + 1.04;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 64, startA, endA);
+    ctx.arc(cx, cy, 22, endA, startA, true);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Grime / rust scratches for authentic wasteland look
+  for (let i = 0; i < 180; i++) {
+    const gx = ((Math.sin(i * 91.7) * 43758.5) % 1 + 1) % 1 * size;
+    const gy = ((Math.sin(i * 27.3) * 19341.2) % 1 + 1) % 1 * size;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(95, 58, 28, 0.35)' : 'rgba(20, 24, 16, 0.24)';
+    ctx.fillRect(gx, gy, 4 + (i % 5), 2 + (i % 4));
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedNuclearSignTex = tex;
+  return tex;
+}
+
+let cachedMistTex = null;
+export function createToxicMistTexture() {
+  if (cachedMistTex) return cachedMistTex;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+  g.addColorStop(0, 'rgba(175, 255, 85, 0.52)');
+  g.addColorStop(0.45, 'rgba(115, 215, 65, 0.22)');
+  g.addColorStop(1, 'rgba(60, 120, 40, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedMistTex = tex;
+  return tex;
+}
+

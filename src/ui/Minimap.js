@@ -119,6 +119,16 @@ export class Minimap {
       ctx.fill();
     }
 
+    // Friendly AI Wasteland Runners
+    for (const r of opts.aiRunners || []) {
+      const rp = toMap(r.position.x, r.position.z);
+      if (Math.hypot(rp.x - cx, rp.y - cy) > radius + 3) continue;
+      ctx.fillStyle = '#7ef5ff';
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // Active World Event pulsing beacon (clamped to radar edge if far away so you can navigate toward it!)
     if (opts.activeEvent) {
       const ep = toMap(opts.activeEvent.x, opts.activeEvent.z);

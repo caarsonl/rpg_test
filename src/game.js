@@ -7,17 +7,21 @@ import { Player } from './entities/Player.js';
 import { CompanionDrone } from './entities/CompanionDrone.js';
 import { EnemyManager } from './entities/EnemyManager.js';
 import { NpcManager } from './entities/NpcManager.js';
+import { AiRunnerManager } from './entities/AiRunnerManager.js';
 import { InventorySystem } from './systems/InventorySystem.js';
 import { ProgressionSystem } from './systems/ProgressionSystem.js';
 import { QuestSystem } from './systems/QuestSystem.js';
 import { HarvestSystem } from './systems/HarvestSystem.js';
 import { WorldEventSystem } from './systems/WorldEventSystem.js';
+import { DungeonSystem } from './systems/DungeonSystem.js';
 import { SaveSystem } from './systems/SaveSystem.js';
 import { SoundSynth } from './systems/SoundSynth.js';
 import { Hud } from './ui/Hud.js';
 import { Minimap } from './ui/Minimap.js';
 import { ModalUi } from './ui/ModalUi.js';
 import { WorldMapUi } from './ui/WorldMapUi.js';
+import { ActivityFeedUi } from './ui/ActivityFeedUi.js';
+import { MainMenuUi } from './ui/MainMenuUi.js';
 import { MobileControls } from './ui/MobileControls.js';
 import { setTextureAnisotropy } from './graphics/PbrTextures.js';
 import { PostProcessor } from './graphics/PostProcessor.js';
@@ -56,12 +60,14 @@ document.body.appendChild(renderer.domElement);
 const graphicsSettings = new GraphicsSettings({ isMobile, isSoftwareGpu });
 const postProcessor = new PostProcessor(renderer, isMobile || isSoftwareGpu, Boolean(graphicsSettings.state.bloom));
 
-// Fallout twilight lighting (sickly amber-lime sun + toxic-emerald rim fill)
-const hemiLight = new THREE.HemisphereLight(0xd2e6b0, 0x56523b, isSoftwareGpu ? 1.6 : 1.16);
+// Fallout twilight lighting (modulated dynamically by Day/Night cycle)
+const baseHemiIntensity = isSoftwareGpu ? 1.6 : 1.16;
+const baseSunIntensity = 2.05;
+const hemiLight = new THREE.HemisphereLight(0xd2e6b0, 0x56523b, baseHemiIntensity);
 scene.add(hemiLight);
 
 const sunOffset = new THREE.Vector3(58, 46, -82);
-const sunLight = new THREE.DirectionalLight(0xffe094, 2.05);
+const sunLight = new THREE.DirectionalLight(0xffe094, baseSunIntensity);
 sunLight.position.copy(sunOffset);
 sunLight.castShadow = true;
 const initialShadowSize = isSoftwareGpu ? 512 : isMobile ? 1024 : 2048;
@@ -81,16 +87,18 @@ scene.add(sunLight.target);
 const rimLight = new THREE.DirectionalLight(0x88f062, 0.72);
 rimLight.position.set(-52, 30, 68);
 
-// Core v3.0 Single-Player MMORPG Systems
+// Core v4.0 Single-Player MMORPG Systems
 const sound = new SoundSynth();
 const hud = new Hud(camera);
 const minimap = new Minimap('minimap-canvas');
+const activityFeed = new ActivityFeedUi();
 const vfx = new VfxSystem(scene);
 const skyBackdrop = new SkyBackdrop(scene);
 const terrain = new Terrain(scene);
 const inventory = new InventorySystem();
 const progression = new ProgressionSystem(inventory, sound, hud);
 const player = new Player(scene, camera, terrain, sound, hud, inventory, vfx, progression);
+player.skyBackdrop = skyBackdrop;
 const quests = new QuestSystem(inventory, player, sound, hud, progression);
 progression.attach(player, quests);
 
@@ -101,11 +109,19 @@ const companionDrone = new CompanionDrone(scene, terrain, sound, vfx);
 const harvestSystem = new HarvestSystem(scene, terrain, sound, hud, inventory, quests, vfx);
 const npcManager = new NpcManager(scene, terrain);
 const enemyManager = new EnemyManager(scene, terrain, sound, hud, player, harvestSystem, quests, vfx, progression, interactiveProps);
+enemyManager.activityFeed = activityFeed;
+
+const aiRunnerManager = new AiRunnerManager(scene, terrain, vfx, activityFeed);
 const worldEvents = new WorldEventSystem(scene, terrain, enemyManager, interactiveProps, progression, sound, hud, skyBackdrop);
+worldEvents.activityFeed = activityFeed;
 player.worldEvents = worldEvents;
+
+const dungeonSystem = new DungeonSystem(terrain, enemyManager, interactiveProps, progression, sound, hud, activityFeed, vfx);
+player.dungeonSystem = dungeonSystem;
 
 const saveSystem = new SaveSystem(player, inventory, quests, progression);
 const modalUi = new ModalUi(player, inventory, quests, saveSystem, sound, hud, graphicsSettings, progression);
+modalUi.dungeonSystem = dungeonSystem;
 const worldMapUi = new WorldMapUi(player, terrain, progression, enemyManager, interactiveProps, worldEvents, modalUi);
 modalUi.worldMapUi = worldMapUi;
 
@@ -188,16 +204,23 @@ const ZONE_ATMOSPHERE = {
 };
 const STORM_FOG_COLOR = new THREE.Color(0x465a1e);
 const STORM_SKY_TINT = new THREE.Color(0xd8ff78);
+const PHASE_TINT_COLOR = new THREE.Color();
 
-// Load existing save (auto-migrates v2 saves seamlessly!)
-const hadSave = saveSystem.load();
+// Preload existing save (auto-migrates v2/v3 -> v4 seamlessly) before showing Live 3D Main Menu
+saveSystem.load();
 terrain.syncWaypoints(progression.discoveredWaypoints);
 hud.updateQuestTracker(quests);
 quests.onChange(() => hud.updateQuestTracker(quests));
 progression.onChange(() => terrain.syncWaypoints(progression.discoveredWaypoints));
 
+const mainMenuUi = new MainMenuUi(player, inventory, quests, progression, saveSystem, sound, hud, modalUi, activityFeed, terrain);
+modalUi.mainMenuUi = mainMenuUi;
+
+activityFeed.push('WORLD', 'Isotope Basin v4.0 Online — 6 AI Runners active in sector.', '#9eff78');
+activityFeed.push('RAD', 'Tip: Dodge right before an enemy strikes for Bullet-Time + 2.2× Counter Crit!', '#b8ff3d');
+
 function interactNearest() {
-  if (player.isDead || modalUi.isOpen || worldMapUi.isOpen) return false;
+  if (player.isDead || modalUi.isOpen || worldMapUi.isOpen || mainMenuUi.isOpen) return false;
   if (npcManager.nearestNpc) {
     modalUi.openNpc(npcManager.nearestNpc);
     return true;
@@ -205,6 +228,11 @@ function interactNearest() {
   if (interactiveProps.nearestChest) {
     interactiveProps.tryInteractNearestChest(player);
     saveSystem.save();
+    return true;
+  }
+  const nearRift = terrain.getNearestRiftPortal?.(player.position);
+  if (nearRift && !dungeonSystem.isInRift) {
+    dungeonSystem.enterRift(nearRift.id, player);
     return true;
   }
   return false;
@@ -269,6 +297,7 @@ bindUiTap(gfxToggleBtn, () => modalUi.open('graphics'));
 // Top-right compact utility pills & minimap tap -> Full World Map
 bindUiTap(document.getElementById('hud-btn-map'), () => worldMapUi.open());
 bindUiTap(document.getElementById('minimap-canvas'), () => worldMapUi.open());
+bindUiTap(document.getElementById('hud-btn-rifts'), () => modalUi.open('rifts'));
 bindUiTap(document.getElementById('hud-btn-menu'), () => modalUi.open('bag'));
 bindUiTap(document.getElementById('hud-btn-skills'), () => modalUi.open('skills'));
 
@@ -292,21 +321,11 @@ if (ctrlToggle && ctrlPanel) {
   });
 }
 
-// Welcome banner
 let lastZoneId = '';
-hud.showZoneBanner(
-  'AEGIS SANCTUARY · v3.0',
-  saveSystem.migratedFromV2
-    ? 'v2 Save Migrated! Explore the 10× Radioactive Basin (Press M for Map, V for Hover-Skiff)'
-    : hadSave
-      ? 'Welcome back, Runner · Press M for World Map · V for Hover-Skiff · K for Skills'
-      : '10× Fallout Basin · 1–4 Skills · V Hover-Skiff · M World Map · K Class & Talents',
-  '#68fff0',
-);
 
-// Auto-save every 15s
+// Auto-save every 15s (only when actively playing)
 setInterval(() => {
-  if (!player.isDead) saveSystem.save();
+  if (!player.isDead && !mainMenuUi.isOpen) saveSystem.save();
 }, 15000);
 
 function handleResize() {
@@ -340,19 +359,46 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const elapsed = clock.elapsedTime;
 
-  skyBackdrop.update(dt, player.position);
   terrain.update(dt, elapsed);
   vfx.update(dt);
+
+  // Live 3D Cinematic Orbit Camera while on Main Menu (sweeps across Meltdown Reactor & Sanctuary)
+  if (mainMenuUi.isOpen) {
+    const orbitAngle = elapsed * 0.14 + 0.55;
+    const focusX = 112;
+    const focusZ = -132;
+    const camX = focusX + Math.cos(orbitAngle) * 58;
+    const camZ = focusZ + Math.sin(orbitAngle) * 58;
+    const camY = 24 + Math.sin(elapsed * 0.35) * 4;
+    camera.position.set(camX, camY, camZ);
+    camera.lookAt(focusX + 20, 9, focusZ - 14);
+
+    skyBackdrop.update(dt, camera.position);
+    const phase = skyBackdrop.getTimePhase();
+    sunLight.intensity = baseSunIntensity * phase.sunMult;
+    hemiLight.intensity = baseHemiIntensity * phase.hemiMult;
+    scene.fog.color.lerp(ZONE_ATMOSPHERE.meltdown.fogColor, Math.min(1, dt * 2));
+    scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, 0.0052, Math.min(1, dt * 2));
+
+    postProcessor.render(scene, camera, elapsed);
+    return;
+  }
+
+  skyBackdrop.update(dt, player.position);
   progression.update(dt);
 
   const { radRate } = player.update(dt, enemyManager.enemies);
-  enemyManager.update(dt, player, harvestSystem);
+  // Perfect-Dodge Bullet-Time slows enemies while keeping player full-speed!
+  const worldDt = dt * player.getTimeScale();
+  enemyManager.update(worldDt, player, harvestSystem);
   companionDrone.update(dt, elapsed, player, enemyManager.enemies);
+  aiRunnerManager.update(dt, elapsed, player, enemyManager.enemies);
   interactiveProps.update(dt, elapsed, player, companionDrone.position);
   worldEvents.update(dt, elapsed, player);
+  dungeonSystem.update(dt, player);
 
   // Discover nearby Fast-Travel Waypoint Beacons automatically when exploring
-  if (!player.isDead) {
+  if (!player.isDead && !dungeonSystem.isInRift) {
     for (const wp of WAYPOINTS) {
       if (!progression.isWaypointDiscovered(wp.id)) {
         if (Math.hypot(player.position.x - wp.x, player.position.z - wp.z) < 11.5) {
@@ -374,29 +420,38 @@ function animate() {
 
   const nearestNpc = npcManager.update(dt, elapsed, player.position);
   const nearestChest = interactiveProps.nearestChest;
-  const hasPromptOverride = Boolean(nearestNpc || nearestChest);
+  const nearestRift = !dungeonSystem.isInRift ? terrain.getNearestRiftPortal?.(player.position) : null;
+  const hasPromptOverride = Boolean(nearestNpc || nearestChest || nearestRift);
   if (nearestNpc && !modalUi.isOpen && !worldMapUi.isOpen && !player.isDead) {
     hud.updateInteractPrompt({ type: 'npc', label: nearestNpc.name }, 0);
   } else if (nearestChest && !modalUi.isOpen && !worldMapUi.isOpen && !player.isDead) {
     hud.updateInteractPrompt({ type: 'chest', label: `Tier ${nearestChest.tier} Supply Cache` }, 0);
+  } else if (nearestRift && !modalUi.isOpen && !worldMapUi.isOpen && !player.isDead) {
+    hud.updateInteractPrompt({ type: 'rift', label: nearestRift.name }, 0);
   }
   harvestSystem.update(dt, elapsed, player, hasPromptOverride);
-  mobileControls.update(player, harvestSystem, nearestNpc || nearestChest);
+  mobileControls.update(player, harvestSystem, nearestNpc || nearestChest || nearestRift);
 
   const zone = terrain.getZoneAt(player.position);
-  if (zone.id !== lastZoneId) {
+  if (zone.id !== lastZoneId && !dungeonSystem.isInRift) {
     if (lastZoneId) {
       hud.showZoneBanner(zone.name, zone.subtitle, zone.color || '#c4e86b');
     }
     lastZoneId = zone.id;
   }
 
-  // Blend radioactive biome atmosphere + Fallout Storm override
-  const atmo = ZONE_ATMOSPHERE[zone.id] || ZONE_ATMOSPHERE.wasteland;
-  const stormBlend = worldEvents.stormActive && !zone.safe ? 0.65 : 0;
+  // Blend radioactive biome atmosphere + Day/Night cycle + Fallout Storm override
+  const phase = skyBackdrop.getTimePhase();
+  sunLight.intensity = THREE.MathUtils.lerp(sunLight.intensity, baseSunIntensity * phase.sunMult, Math.min(1, dt * 1.5));
+  hemiLight.intensity = THREE.MathUtils.lerp(hemiLight.intensity, baseHemiIntensity * phase.hemiMult, Math.min(1, dt * 1.5));
+
+  const atmo = dungeonSystem.isInRift ? ZONE_ATMOSPHERE.boss_lair : (ZONE_ATMOSPHERE[zone.id] || ZONE_ATMOSPHERE.wasteland);
+  const stormBlend = worldEvents.stormActive && !zone.safe ? 0.62 : 0;
+  PHASE_TINT_COLOR.setHex(phase.tintHex);
   tmpFogCol.copy(atmo.fogColor).lerp(STORM_FOG_COLOR, stormBlend);
-  tmpSkyCol.copy(atmo.skyTint).lerp(STORM_SKY_TINT, stormBlend);
-  const targetDensity = atmo.fogDensity + (stormBlend > 0 ? 0.0038 : 0);
+  if (phase.isNight) tmpFogCol.multiplyScalar(0.68);
+  tmpSkyCol.copy(atmo.skyTint).lerp(PHASE_TINT_COLOR, 0.4).lerp(STORM_SKY_TINT, stormBlend);
+  const targetDensity = atmo.fogDensity + (stormBlend > 0 ? 0.0036 : 0) + (skyBackdrop.weatherMode === 'acid_rain' ? 0.0018 : 0);
 
   const atmoLerp = Math.min(1, dt * 1.5);
   scene.fog.color.lerp(tmpFogCol, atmoLerp);
@@ -404,7 +459,7 @@ function animate() {
   rimLight.color.lerp(atmo.rim, atmoLerp);
   skyBackdrop.setAtmosphereTint(tmpSkyCol, atmoLerp);
 
-  hud.updateVitals(player, inventory, zone, radRate, progression, worldEvents);
+  hud.updateVitals(player, inventory, zone, radRate, progression, worldEvents, skyBackdrop, dungeonSystem);
   hud.updateNpcLabels(npcManager.npcs, player.position, quests.getWardenMarker());
   hud.updateEnemyBar(enemyManager.getNearestVisibleEnemy(player.position));
   hud.updateBossBar(enemyManager.getActiveBoss(player.position));
@@ -415,6 +470,7 @@ function animate() {
     chests: interactiveProps.chests,
     activeEvent: worldEvents.getActiveEventSummary(player.position),
     stormActive: worldEvents.stormActive,
+    aiRunners: aiRunnerManager.runners,
   });
 
   if (worldMapUi.isOpen) {

@@ -601,3 +601,202 @@ export const WAYPOINTS = [
   { id: 'wp_bunker09', name: 'Bunker 09 North', x: -16, z: -130, unlockedByDefault: false },
   { id: 'wp_meltdown', name: 'Reactor Perimeter', x: 118, z: -124, unlockedByDefault: false },
 ];
+
+export const WEAPON_STYLES = {
+  greatsword: {
+    id: 'greatsword',
+    name: 'Titan Greatsword',
+    tagline: 'Heavy wide cleave · Big stagger & knockback',
+    color: '#ffb84d',
+    atkMult: 1.18,
+    speedMult: 0.92,
+    critBonus: 0,
+    reachBonus: 0.75,
+    comboHits: 3,
+  },
+  twin_blades: {
+    id: 'twin_blades',
+    name: 'Twin Plasma Blades',
+    tagline: 'Ultra-fast 4-hit flurry · +14% Crit & nimble movement',
+    color: '#68fff0',
+    atkMult: 0.86,
+    speedMult: 1.42,
+    critBonus: 14,
+    reachBonus: 0.0,
+    comboHits: 4,
+  },
+  plasma_rifle: {
+    id: 'plasma_rifle',
+    name: 'Isotope Pulse Rifle',
+    tagline: 'Rapid 3-round plasma bursts from range · Auto-aimed',
+    color: '#a8ff4a',
+    atkMult: 0.92,
+    speedMult: 1.15,
+    critBonus: 8,
+    reachBonus: 0,
+    comboHits: 3,
+    isRangedPrimary: true,
+  },
+};
+
+export const ISOTOPE_GEMS = {
+  gem_ruby: {
+    id: 'gem_ruby',
+    name: 'Ruby Bio-Siphon Core',
+    rarity: 'rare',
+    color: '#ff5e78',
+    stat: 'lifesteal',
+    value: 5,
+    desc: '+5% Lifesteal on all melee, rifle, and ability hits.',
+  },
+  gem_volt: {
+    id: 'gem_volt',
+    name: 'Volt Chain Prism',
+    rarity: 'epic',
+    color: '#66e3ff',
+    stat: 'chainLightning',
+    value: 1,
+    desc: 'Attacks have a 30% chance to arc chain-lightning to nearby enemies!',
+  },
+  gem_cherenkov: {
+    id: 'gem_cherenkov',
+    name: 'Cherenkov Crit Crystal',
+    rarity: 'rare',
+    color: '#ffe066',
+    stat: 'crit',
+    value: 9,
+    desc: '+9% Crit Chance and +15% Crit Damage.',
+  },
+  gem_radcore: {
+    id: 'gem_radcore',
+    name: 'Emerald Meltdown Gem',
+    rarity: 'epic',
+    color: '#9eff4a',
+    stat: 'skillPower',
+    value: 18,
+    desc: '+18% Ability & Rad-Overcharge Damage.',
+  },
+  gem_onyx: {
+    id: 'gem_onyx',
+    name: 'Lead-Core Onyx',
+    rarity: 'uncommon',
+    color: '#b4c7d6',
+    stat: 'maxHp',
+    value: 65,
+    desc: '+65 Max HP and +10% Radiation Resistance.',
+  },
+  gem_chrono: {
+    id: 'gem_chrono',
+    name: 'Chrono Isotope Shard',
+    rarity: 'legendary',
+    color: '#df87ff',
+    stat: 'cdr',
+    value: 10,
+    desc: '-10% Ability Cooldowns & +10% Move Speed.',
+  },
+};
+
+export const GEAR_SETS = [
+  {
+    id: 'set_moss',
+    name: 'Moss-Weave Runner Set',
+    color: '#6ef29b',
+    pieces: ['quartz_blade', 'moss_vest', 'carbon_rebreather'],
+    bonus2: '+12% Move Speed & +15% Rad Resistance',
+    bonus3: '+20% ATK & +10% Crit Chance',
+  },
+  {
+    id: 'set_reactor',
+    name: 'Meltdown Containment Set',
+    color: '#d4ff3d',
+    pieces: ['meltdown_reaver', 'reactor_hazmat', 'cherenkov_mask'],
+    bonus2: '+18% Ability Damage & +15% Rad Resistance',
+    bonus3: '+120 Max HP & -12% Ability Cooldowns',
+  },
+  {
+    id: 'set_apex',
+    name: 'Apex Sovereign Set',
+    color: '#ffb84d',
+    pieces: ['behemoth_greatsword', 'aegis_plate', 'apex_halo_helm'],
+    bonus2: '+25% All Damage & +8% Lifesteal',
+    bonus3: '+220 Max HP, +18% Crit & +30% Skill Power',
+  },
+];
+
+export const DRONE_MODES = {
+  laser: { id: 'laser', name: 'Pulse Laser', color: '#68fff0', desc: 'Rapid single-target beams with high precision.' },
+  plasma: { id: 'plasma', name: 'Rad-Mortar', color: '#a8ff4a', desc: 'Explosive radioactive plasma splash hitting packs of enemies.' },
+  healer: { id: 'healer', name: 'Bio-Medic', color: '#7effb2', desc: 'Periodically heals your HP and scrubs ambient Radiation.' },
+};
+
+export const SKIFF_SKINS = {
+  standard: { id: 'standard', name: 'Aegis Issue', cost: 0, hull: 0x35464a, glow: 0x68fff0 },
+  hazmat_gold: { id: 'hazmat_gold', name: 'Hazmat Caution', cost: 140, hull: 0x9c8222, glow: 0xffe047 },
+  cherenkov_neon: { id: 'cherenkov_neon', name: 'Cherenkov Acid', cost: 220, hull: 0x223d28, glow: 0x9eff4a },
+  void_apex: { id: 'void_apex', name: 'Apex Singularity', cost: 340, hull: 0x3a244f, glow: 0xdc78ff },
+};
+
+export const PLAYER_TITLES = [
+  { id: 't_drifter', name: 'Basin Drifter', req: 'Starter Title', unlockedByDefault: true },
+  { id: 't_stalker', name: 'Fallout Stalker', req: 'Reach Level 3', check: (p, prog) => p.level >= 3 },
+  { id: 't_rift', name: 'Rift Breaker', req: 'Clear any Raid Rift', check: (p, prog) => (prog.riftsCleared || 0) >= 1 },
+  { id: 't_storm', name: 'Stormwalker', req: 'Discover 4 Waypoints', check: (p, prog) => prog.discoveredWaypoints.size >= 4 },
+  { id: 't_titan', name: 'Titanslayer', req: 'Defeat 2 World Bosses', check: (p, prog) => (prog.achievements.ach_bosses?.unlocked) },
+  { id: 't_apex', name: 'Apex Legend', req: 'Reach Sanctuary Rank 5 or Clear Rift III', check: (p, prog) => prog.getFactionRank().current.rank >= 5 || (prog.riftsCleared || 0) >= 3 },
+];
+
+export const RAID_RIFTS = [
+  {
+    id: 'rift_1',
+    name: 'Rift I: Reactor Spillway',
+    minLevel: 2,
+    color: '#8eff4a',
+    desc: '3 escalating mutant waves + Spillway Overlord Mega-Boss. Guaranteed Isotope Gem & Rare+ Gear!',
+    waves: [
+      ['spore_hound', 'scavenger', 'spore_hound', 'scavenger'],
+      ['scavenger', 'stalker', 'rad_spitter', 'stalker'],
+      ['crater_matriarch', 'rad_spitter', 'stalker'],
+    ],
+    rewards: { xp: 360, shards: 150, rep: 140, gemRarity: 'rare', gearTier: 4 },
+  },
+  {
+    id: 'rift_2',
+    name: 'Rift II: Bio-Lab Sector 07',
+    minLevel: 5,
+    color: '#66e3ff',
+    desc: '3 toxic swarm waves + Mire Leviathan & Elites. Guaranteed Epic Gem & Epic Gear!',
+    waves: [
+      ['stalker', 'rad_spitter', 'charger', 'rad_spitter'],
+      ['charger', 'meltdown_brute', 'rad_spitter', 'stalker'],
+      ['mire_leviathan', 'rad_spitter', 'charger'],
+    ],
+    rewards: { xp: 680, shards: 280, rep: 220, gemRarity: 'epic', gearTier: 7 },
+  },
+  {
+    id: 'rift_3',
+    name: 'Rift III: Meltdown Singularity',
+    minLevel: 8,
+    color: '#df87ff',
+    desc: 'Endgame raid gauntlet culminating in the Mythic Apex Behemoth. Guaranteed Legendary Gear & Gem!',
+    waves: [
+      ['meltdown_brute', 'rad_spitter', 'meltdown_brute', 'charger'],
+      ['reactor_warden', 'rad_spitter', 'meltdown_brute'],
+      ['apex_behemoth', 'meltdown_brute', 'rad_spitter'],
+    ],
+    rewards: { xp: 1350, shards: 560, rep: 380, gemRarity: 'legendary', gearTier: 10 },
+  },
+];
+
+export const DIFFICULTIES = {
+  normal: { id: 'normal', name: 'Standard Fallout', enemyMult: 1.0, radMult: 1.0, rewardMult: 1.0, desc: 'Balanced single-player MMORPG progression.' },
+  hardcore: { id: 'hardcore', name: 'Hardcore Meltdown', enemyMult: 1.45, radMult: 1.5, rewardMult: 1.6, desc: '+45% Enemy HP/DMG, +50% Radiation, +60% XP & Rare Loot!' },
+};
+
+export const SUIT_PRESETS = [
+  { id: 'ranger', name: 'Fallout Olive', coat: 0x3c4f3d, visor: 0x9eff57 },
+  { id: 'aegis', name: 'Aegis Cyan', coat: 0x2c4a52, visor: 0x68fff0 },
+  { id: 'hazmat', name: 'Hazmat Amber', coat: 0x7d6522, visor: 0xffe047 },
+  { id: 'crimson', name: 'Vanguard Rust', coat: 0x6b2f2c, visor: 0xff7a5c },
+  { id: 'void', name: 'Caldera Violet', coat: 0x4b3161, visor: 0xdf87ff },
+];
+

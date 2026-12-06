@@ -187,17 +187,31 @@ const ARCHETYPES = {
   },
 };
 
+const ELITE_MODS = [
+  { id: 'volatile', label: 'VOLATILE', color: 0x9eff4a, hpMult: 1.25, dmgMult: 1.15 },
+  { id: 'shielded', label: 'SHIELDED', color: 0x66e3ff, hpMult: 1.55, dmgMult: 1.1 },
+  { id: 'frenzied', label: 'FRENZIED', color: 0xff6b52, hpMult: 1.2, dmgMult: 1.25, speedMult: 1.22 },
+];
+
 class WorldEnemy {
-  constructor(id, kind, homeX, homeZ, scene, terrain, sound, hud, onDeath, vfx = null, isEvent = false) {
+  constructor(id, kind, homeX, homeZ, scene, terrain, sound, hud, onDeath, vfx = null, isEvent = false, isRiftEnemy = false, diffMult = 1.0) {
     this.id = id;
     this.kind = kind;
     this.cfg = ARCHETYPES[kind] || ARCHETYPES.spore_hound;
-    this.name = this.cfg.name;
-    this.level = this.cfg.level;
     this.isBoss = Boolean(this.cfg.isBoss);
     this.isRanged = Boolean(this.cfg.ranged);
     this.isEvent = isEvent;
+    this.isRiftEnemy = isRiftEnemy;
+    this.diffMult = diffMult;
     this.radius = this.cfg.radius;
+
+    // Roll Elite modifier on ~22% of mid/high enemies or event/rift spawns
+    this.eliteMod = (!this.isBoss && (isEvent || isRiftEnemy || this.cfg.level >= 3) && Math.random() < (isEvent || isRiftEnemy ? 0.35 : 0.22))
+      ? ELITE_MODS[Math.floor(Math.random() * ELITE_MODS.length)]
+      : null;
+
+    this.name = this.eliteMod ? `[${this.eliteMod.label}] ${this.cfg.name}` : this.cfg.name;
+    this.level = this.cfg.level;
 
     this.scene = scene;
     this.terrain = terrain;
@@ -209,9 +223,9 @@ class WorldEnemy {
     this.home = new THREE.Vector3(homeX, 0, homeZ);
     this.meshParts = createEnemyMesh(this.cfg.meshKind || kind);
     this.mesh = this.meshParts.root;
-    if (this.cfg.scaleMult) {
-      this.mesh.scale.setScalar(this.cfg.scaleMult);
-    }
+    const sc = (this.cfg.scaleMult || 1.0) * (this.eliteMod ? 1.16 : 1.0);
+    if (sc !== 1.0) this.mesh.scale.setScalar(sc);
+
     if (this.cfg.tintHex) {
       this.mesh.traverse((ch) => {
         if (ch.isMesh && ch.material?.color && ch.material !== this.meshParts.eyeMat) {
@@ -220,7 +234,43 @@ class WorldEnemy {
         }
       });
     }
+
+    // Add glowing radioactive isotope veins/nodules on every mutant's back!
+    const noduleCol = this.eliteMod ? this.eliteMod.color : this.isBoss ? 0xdc78ff : 0x9eff4a;
+    const noduleMat = new THREE.MeshBasicMaterial({ color: noduleCol });
+    for (let k = -1; k <= 1; k++) {
+      const nod = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), noduleMat);
+      nod.position.set(k * 0.24, 1.05 + (k === 0 ? 0.14 : 0), -0.18);
+      this.meshParts.body.add(nod);
+    }
+
+    // Elite glowing ground aura ring
+    if (this.eliteMod) {
+      const aura = new THREE.Mesh(
+        new THREE.RingGeometry(this.radius * 0.95, this.radius * 1.18, 20),
+        new THREE.MeshBasicMaterial({ color: this.eliteMod.color, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false }),
+      );
+      aura.rotation.x = -Math.PI / 2;
+      aura.position.y = 0.12;
+      this.mesh.add(aura);
+    }
+
     this.scene.add(this.mesh);
+
+    // Telegraphed Red Danger Ring during enemy attack WINDUP (visual cue for Perfect Dodge!)
+    this.warnRing = new THREE.Mesh(
+      new THREE.RingGeometry(this.radius * 0.5, this.radius + 1.45, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0xff4438,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    this.warnRing.rotation.x = -Math.PI / 2;
+    this.scene.add(this.warnRing);
 
     // Boss AoE seismic slam telegraph ring
     this.slamRing = null;
@@ -241,7 +291,10 @@ class WorldEnemy {
       this.scene.add(this.slamRing);
     }
 
-    this.maxHp = this.cfg.maxHp;
+    this.maxHp = Math.round(this.cfg.maxHp * (this.eliteMod?.hpMult || 1.0) * diffMult);
+    this.damage = Math.round(this.cfg.damage * (this.eliteMod?.dmgMult || 1.0) * diffMult);
+    this.slamDamage = this.cfg.slamDamage ? Math.round(this.cfg.slamDamage * diffMult) : 0;
+    this.moveSpeed = this.cfg.speed * (this.eliteMod?.speedMult || 1.0);
     this.reset();
   }
 
@@ -268,11 +321,13 @@ class WorldEnemy {
     this.meshParts.body.position.y = 0;
     this.mesh.position.copy(this.position);
     if (this.slamRing) this.slamRing.material.opacity = 0;
+    if (this.warnRing) this.warnRing.material.opacity = 0;
   }
 
   dispose() {
     this.scene.remove(this.mesh);
     if (this.slamRing) this.scene.remove(this.slamRing);
+    if (this.warnRing) this.scene.remove(this.warnRing);
   }
 
   _pickPatrolTarget() {
@@ -395,7 +450,12 @@ class WorldEnemy {
       faceToward(toPlayer);
       this.stateTimer -= dt;
       this.meshParts.body.position.y = 0.22 * Math.sin((1 - this.stateTimer / 0.52) * Math.PI);
+      if (this.warnRing) {
+        this.warnRing.position.set(this.position.x, this.position.y + 0.16, this.position.z);
+        this.warnRing.material.opacity = 0.42 + Math.sin((1 - Math.max(0, this.stateTimer) / 0.52) * Math.PI) * 0.45;
+      }
       if (this.stateTimer <= 0) {
+        if (this.warnRing) this.warnRing.material.opacity = 0;
         if (this.isRanged) {
           spawnAcidShot?.(this);
           this.state = 'RECOVER';
@@ -410,7 +470,7 @@ class WorldEnemy {
       this.stateTimer -= dt;
       this.position.addScaledVector(this.lungeDir, (this.isBoss ? 14 : 12.5) * dt);
       if (!this.hasDealtAttackDamage && distToPlayer < this.radius + 1.55) {
-        player.takeDamage(this.cfg.damage, this.position, harvestSystem);
+        player.takeDamage(this.damage || this.cfg.damage, this.position, harvestSystem);
         this.hasDealtAttackDamage = true;
       }
       if (this.stateTimer <= 0) {
@@ -432,7 +492,7 @@ class WorldEnemy {
         this.vfx?.spawnBossSlam(this.position);
         this.vfx?.addCameraShake(0.45);
         if (distToPlayer < 8.6) {
-          player.takeDamage(this.cfg.slamDamage, this.position, harvestSystem);
+          player.takeDamage(this.slamDamage || this.cfg.slamDamage, this.position, harvestSystem);
         }
         this.state = 'RECOVER';
         this.stateTimer = 0.85;
@@ -445,17 +505,22 @@ class WorldEnemy {
     if (this.slamRing && this.state !== 'BOSS_SLAM_TELEGRAPH') {
       this.slamRing.material.opacity = 0;
     }
+    if (this.warnRing && this.state !== 'WINDUP') {
+      this.warnRing.material.opacity = 0;
+    }
 
     // Keep wasteland enemies outside all safe zones (Sanctuary & Bunker 09)
-    for (const sz of this.terrain.safeZones || []) {
-      const dx = this.position.x - sz.x;
-      const dz = this.position.z - sz.z;
-      const d = Math.hypot(dx, dz);
-      const minD = sz.radius + 1.8;
-      if (d > 0.001 && d < minD) {
-        this.position.x = sz.x + (dx / d) * minD;
-        this.position.z = sz.z + (dz / d) * minD;
-        if (this.state === 'CHASE') this.state = 'RETURN';
+    if (!this.isRiftEnemy) {
+      for (const sz of this.terrain.safeZones || []) {
+        const dx = this.position.x - sz.x;
+        const dz = this.position.z - sz.z;
+        const d = Math.hypot(dx, dz);
+        const minD = sz.radius + 1.8;
+        if (d > 0.001 && d < minD) {
+          this.position.x = sz.x + (dx / d) * minD;
+          this.position.z = sz.z + (dz / d) * minD;
+          if (this.state === 'CHASE') this.state = 'RETURN';
+        }
       }
     }
 
@@ -502,6 +567,7 @@ export class EnemyManager {
     this.vfx = vfx;
     this.progression = progression;
     this.interactiveProps = interactiveProps;
+    this.activityFeed = null;
     this.enemies = [];
     this.enemyProjectiles = [];
     this.nextEventEnemyId = 1;
@@ -509,7 +575,6 @@ export class EnemyManager {
     this.acidGeo = new THREE.SphereGeometry(0.32, 8, 8);
     this.acidMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 2.6, 0.4) });
 
-    // Richly populated 10x open world across all 7 combat regions + 4 World Bosses!
     const spawns = [
       // Fallout Outskirts (East, Lv 1-2)
       ['spore_hound', 42, 18], ['spore_hound', 56, 32], ['spore_hound', 66, 52],
@@ -534,6 +599,7 @@ export class EnemyManager {
       ['apex_behemoth', 0, -212],
     ];
 
+    const diffMult = this.progression?.getDifficultyDef().enemyMult || 1.0;
     spawns.forEach(([kind, x, z], idx) => {
       this.enemies.push(
         new WorldEnemy(
@@ -548,13 +614,16 @@ export class EnemyManager {
           (e) => this._handleDeath(e),
           vfx,
           false,
+          false,
+          diffMult,
         ),
       );
     });
   }
 
-  spawnEventEnemy(kind, x, z) {
+  spawnEventEnemy(kind, x, z, isRiftEnemy = false) {
     const id = `ev_enemy_${this.nextEventEnemyId++}`;
+    const diffMult = this.progression?.getDifficultyDef().enemyMult || 1.0;
     const e = new WorldEnemy(
       id,
       kind,
@@ -567,6 +636,8 @@ export class EnemyManager {
       (dead) => this._handleDeath(dead),
       this.vfx,
       true,
+      isRiftEnemy,
+      diffMult,
     );
     e.state = 'CHASE';
     this.enemies.push(e);
@@ -593,34 +664,63 @@ export class EnemyManager {
     this.enemyProjectiles.push({
       mesh,
       dir,
-      dmg: enemy.cfg.damage,
+      dmg: enemy.damage || enemy.cfg.damage,
       life: 2.2,
     });
   }
 
   _handleDeath(enemy) {
+    if (enemy.warnRing) enemy.warnRing.material.opacity = 0;
+
+    // Volatile Elite explosion on death!
+    if (enemy.eliteMod?.id === 'volatile') {
+      this.vfx?.spawnSurgeBurst(enemy.position);
+      this.sound?.playBossSlam();
+      if (enemy.position.distanceTo(this.player.position) < 5.5) {
+        this.player.takeDamage(Math.round(enemy.damage * 0.85), enemy.position, this.harvestSystem);
+      }
+    }
+
     const stormActive = Boolean(this.player.worldEvents?.stormActive) && !this.terrain.isInSafeZone(enemy.position);
     const stormShardMult = stormActive ? 1.5 : 1.0;
+    const diffRewardMult = this.progression?.getDifficultyDef().rewardMult || 1.0;
+    const eliteMult = enemy.eliteMod ? 1.55 : 1.0;
 
-    this.player.gainXp(enemy.cfg.xpReward);
+    this.player.gainXp(Math.round(enemy.cfg.xpReward * eliteMult * diffRewardMult));
     this.quests?.recordEvent('kill', enemy.kind, 1);
     this.progression?.recordKill(enemy.kind, enemy.isBoss);
-    this.progression?.addReputation(enemy.isBoss ? 110 : 12);
+    this.progression?.addReputation(enemy.isBoss ? 120 : enemy.eliteMod ? 28 : 12);
 
-    // Physical glowing loot beam on the ground!
     const luck = (this.player.stats.lootMult || 1) - 1;
-    const dropGearChance = enemy.isBoss ? 1.0 : enemy.isEvent ? 0.55 : 0.34 + luck * 0.2;
+    const dropGearChance = enemy.isBoss ? 1.0 : enemy.eliteMod || enemy.isEvent ? 0.65 : 0.36 + luck * 0.2;
     let rolledGear = null;
     if (Math.random() < dropGearChance) {
-      rolledGear = this.player.inventory.rollGearDrop(enemy.level, enemy.isBoss, luck);
+      rolledGear = this.player.inventory.rollGearDrop(enemy.level, enemy.isBoss || Boolean(enemy.eliteMod), luck);
+      if (rolledGear?.rarity === 'legendary' || rolledGear?.rarity === 'epic') {
+        this.sound?.playLegendaryDrop();
+        this.activityFeed?.push('LOOT', `Found ${rolledGear.rarity.toUpperCase()} ${rolledGear.name}!`, rolledGear.rarity === 'legendary' ? '#ffb84d' : '#df87ff');
+      }
+    }
+
+    // Isotope Gem drop on Bosses (100%) or Elites (35%)!
+    if (enemy.isBoss || (enemy.eliteMod && Math.random() < 0.35)) {
+      const gem = this.player.inventory.rollGemDrop(enemy.isBoss ? 'rare' : 'uncommon');
+      if (gem) {
+        this.hud?.spawnFloatingText(enemy.position.clone().add(new THREE.Vector3(0, 2.8, 0)), `◆ GEM: ${gem.name}`, gem.color);
+        this.activityFeed?.push('LOOT', `Socketable Gem dropped: ${gem.name}!`, gem.color);
+      }
+    }
+
+    if (enemy.isBoss) {
+      this.activityFeed?.push('WORLD', `${this.progression?.characterName || 'Runner'} defeated ${enemy.name}!`, '#df87ff');
     }
 
     if (this.interactiveProps) {
       this.interactiveProps.spawnLootDrop(enemy.position, {
-        shards: Math.round((enemy.cfg.shards || 12) * stormShardMult),
+        shards: Math.round((enemy.cfg.shards || 12) * stormShardMult * eliteMult * diffRewardMult),
         items: enemy.cfg.drop?.items || null,
         gear: rolledGear,
-        rarity: rolledGear?.rarity || (enemy.isBoss ? 'epic' : 'uncommon'),
+        rarity: rolledGear?.rarity || (enemy.isBoss ? 'epic' : enemy.eliteMod ? 'rare' : 'uncommon'),
       });
     } else {
       this.harvestSystem?.spawnNode(enemy.isBoss ? 'boss_carcass' : 'carcass', enemy.position, enemy.cfg.drop);

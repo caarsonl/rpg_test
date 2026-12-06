@@ -16,11 +16,17 @@ export class Hud {
     this.classBadge = document.getElementById('class-badge');
     this.zoneBadge = document.getElementById('zone-badge');
     this.shardsText = document.getElementById('shards-text');
+    this.playerNameTitle = document.getElementById('player-name-title');
+    this.powerBadge = document.getElementById('power-badge');
+    this.weaponStyleBadge = document.getElementById('weapon-style-badge');
     this.xpFill = document.getElementById('xp-fill');
     this.xpText = document.getElementById('xp-text');
     this.comboPill = document.getElementById('combo-pill');
     this.stormPill = document.getElementById('storm-pill');
     this.eventPill = document.getElementById('event-pill');
+    this.timePill = document.getElementById('time-pill');
+    this.riftPill = document.getElementById('rift-pill');
+    this.counterPill = document.getElementById('counter-pill');
 
     this.questTracker = document.getElementById('quest-tracker');
     this.questTrackerBody = document.getElementById('quest-tracker-body');
@@ -109,7 +115,7 @@ export class Hud {
     this.zoneBannerTimer = 3.1;
   }
 
-  updateVitals(player, inventory, zone, radRate, progression = null, worldEvents = null) {
+  updateVitals(player, inventory, zone, radRate, progression = null, worldEvents = null, skyBackdrop = null, dungeonSystem = null) {
     const hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
     this.hpFill.style.width = `${hpPct}%`;
     this.hpText.textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
@@ -154,7 +160,23 @@ export class Hud {
       this.classBadge.textContent = cDef.name.split(' ').pop().toUpperCase();
       this.classBadge.style.color = cDef.color;
     }
-    this.zoneBadge.textContent = zone?.safe ? `${zone.name.split(' ')[0]} SAFE` : (zone?.name || 'FALLOUT WASTES');
+    if (this.playerNameTitle && progression) {
+      const title = progression.getActiveTitle();
+      this.playerNameTitle.textContent = `${progression.characterName} · «${title.name}»`;
+    }
+    if (this.powerBadge && inventory) {
+      const ps = inventory.getPowerScore(player.level, player.stats, progression);
+      this.powerBadge.textContent = `⚡ PS ${ps}`;
+    }
+    if (this.weaponStyleBadge && progression) {
+      const ws = progression.getWeaponStyleDef();
+      const short = ws.id === 'greatsword' ? 'GS' : ws.id === 'twin_blades' ? 'TWIN' : 'RIFLE';
+      this.weaponStyleBadge.textContent = short;
+      this.weaponStyleBadge.style.color = ws.color;
+    }
+    this.zoneBadge.textContent = dungeonSystem?.isInRift
+      ? 'RAID RIFT'
+      : zone?.safe ? `${zone.name.split(' ')[0]} SAFE` : (zone?.name || 'FALLOUT WASTES');
     this.zoneBadge.className = zone?.safe ? 'zone-pill safe' : 'zone-pill';
     this.shardsText.textContent = `${inventory.shards} ◈`;
 
@@ -167,6 +189,43 @@ export class Hud {
       const avail = progression.getAvailableTalentPoints();
       this.talentDot.style.display = avail > 0 ? 'inline-block' : 'none';
       this.talentDot.textContent = String(avail);
+    }
+
+    // Day/Night + Acid Rain Time Pill
+    if (this.timePill && skyBackdrop) {
+      const phase = skyBackdrop.getTimePhase();
+      const icon = phase.isNight ? '☾' : '☀';
+      const weatherSuffix = skyBackdrop.weatherMode === 'acid_rain'
+        ? ' · ☢ ACID RAIN'
+        : skyBackdrop.weatherMode === 'fallout_storm'
+          ? ' · ☢ STORM'
+          : '';
+      this.timePill.style.display = 'inline-flex';
+      this.timePill.textContent = `${icon} ${phase.name}${weatherSuffix}`;
+      this.timePill.classList.toggle('night', Boolean(phase.isNight));
+    }
+
+    // Active Raid Rift Wave Pill
+    if (this.riftPill) {
+      const rs = dungeonSystem?.getRiftStatus?.();
+      if (rs) {
+        this.riftPill.style.display = 'inline-flex';
+        this.riftPill.textContent = rs.cleared
+          ? `★ ${rs.name.split(':')[0]} CLEARED! Returning...`
+          : `◆ ${rs.name.split(':')[0]} · WAVE ${rs.wave}/${rs.totalWaves} · ${rs.remaining} LEFT`;
+      } else {
+        this.riftPill.style.display = 'none';
+      }
+    }
+
+    // Perfect-Dodge Counter Crit Ready Indicator
+    if (this.counterPill) {
+      if (player.counterCritReady) {
+        this.counterPill.style.display = 'inline-flex';
+        this.counterPill.textContent = '⚡ COUNTER CRIT READY (2.2×)!';
+      } else {
+        this.counterPill.style.display = 'none';
+      }
     }
 
     // Kill-streak combo badge
@@ -193,7 +252,7 @@ export class Hud {
     // Active Live World Event pill
     if (this.eventPill && worldEvents) {
       const ev = worldEvents.getActiveEventSummary(player.position);
-      if (ev) {
+      if (ev && !dungeonSystem?.isInRift) {
         this.eventPill.style.display = 'inline-flex';
         this.eventPill.textContent = `★ ${ev.name} · ${ev.remaining}/${ev.total} Left · ${ev.dist}m (${ev.timeLeft}s)`;
       } else {
@@ -226,7 +285,7 @@ export class Hud {
     if (!this.questTrackerBody) return;
     const primary = quests.getPrimaryTrackedQuest();
     if (!primary) {
-      this.questTrackerBody.innerHTML = '<div class="qt-obj done">All basin story quests complete!</div><div class="qt-ready">Hunt World Events &amp; Bounties (L)</div>';
+      this.questTrackerBody.innerHTML = '<div class="qt-obj done">All basin story quests complete!</div><div class="qt-ready">Hunt World Events &amp; Raid Rifts!</div>';
       return;
     }
     const { def, state, ready } = primary;
@@ -254,6 +313,9 @@ export class Hud {
       this.harvestTrack.style.display = 'none';
     } else if (target.type === 'chest') {
       this.interactLabel.textContent = `[E] Open ${target.label}`;
+      this.harvestTrack.style.display = 'none';
+    } else if (target.type === 'rift') {
+      this.interactLabel.textContent = `[E] Enter ${target.label}`;
       this.harvestTrack.style.display = 'none';
     } else {
       this.interactLabel.textContent = `[E] Hold to Harvest ${target.label}`;

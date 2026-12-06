@@ -36,6 +36,7 @@ export class WorldMapUi {
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.code === 'KeyM') {
+        if (this.modalUi?.mainMenuUi?.isOpen) return;
         if (this.isOpen) this.close();
         else this.open();
       }
