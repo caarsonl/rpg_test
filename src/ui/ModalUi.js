@@ -1,13 +1,14 @@
 import { ITEMS, RARITY_COLORS, CRAFT_RECIPES, SHOP_STOCK, QUESTS, LORE_LOGS } from '../data/GameData.js';
 
 export class ModalUi {
-  constructor(player, inventory, quests, saveSystem, sound, hud) {
+  constructor(player, inventory, quests, saveSystem, sound, hud, graphicsSettings = null) {
     this.player = player;
     this.inventory = inventory;
     this.quests = quests;
     this.saveSystem = saveSystem;
     this.sound = sound;
     this.hud = hud;
+    this.graphicsSettings = graphicsSettings;
 
     this.overlay = document.getElementById('modal-overlay');
     this.titleEl = document.getElementById('modal-title');
@@ -20,10 +21,12 @@ export class ModalUi {
     this.activeTab = 'bag';
     this.npcContext = null;
     this.statusNote = '';
+    this.saveDraftJson = '';
+    this.confirmReset = false;
 
     this._bindEvents();
-    this.inventory.onChange(() => { if (this.isOpen) this.render(); });
-    this.quests.onChange(() => { if (this.isOpen) this.render(); });
+    this.inventory.onChange(() => { if (this.isOpen && this.activeTab !== 'graphics') this.render(); });
+    this.quests.onChange(() => { if (this.isOpen && this.activeTab !== 'graphics') this.render(); });
   }
 
   _bindEvents() {
@@ -38,23 +41,82 @@ export class ModalUi {
         this.close();
         return;
       }
+      // Don't hijack hotkeys while typing in the Save JSON textarea or adjusting inputs
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
       if (e.code === 'KeyI' || e.code === 'KeyB') {
         if (this.isOpen && this.activeTab === 'bag') this.close();
         else this.open('bag');
       } else if (e.code === 'KeyL') {
         if (this.isOpen && this.activeTab === 'quests') this.close();
         else this.open('quests');
+      } else if (e.code === 'KeyO' || e.code === 'KeyG' || e.code === 'Digit0' || e.code === 'Numpad0') {
+        if (this.isOpen && this.activeTab === 'graphics') this.close();
+        else this.open('graphics');
       }
     });
 
-    // Event delegation for modal buttons
+    // Live slider & textarea updates (no DOM rebuild while dragging a range input)
+    this.bodyEl?.addEventListener('input', (e) => {
+      const target = e.target;
+      if (!target) return;
+      if (target.id === 'save-json-box') {
+        this.saveDraftJson = target.value;
+        return;
+      }
+      if (target.dataset?.gfxRange && this.graphicsSettings) {
+        const key = target.dataset.gfxRange;
+        const val = Number(target.value);
+        this.graphicsSettings.setOption(key, val);
+        const out = this.bodyEl.querySelector(`[data-gfx-val="${key}"]`);
+        if (out) out.textContent = this._formatGfxRangeValue(key, val);
+        this._syncGfxPresetHighlights();
+      }
+    });
+
+    // Event delegation for modal buttons & graphics toggles
     this.bodyEl?.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-action]');
+      const targetEl = e.target?.nodeType === 3 ? e.target.parentElement : e.target;
+      if (!targetEl?.closest) return;
+
+      // Graphics preset pill
+      const presetBtn = targetEl.closest('[data-gfx-preset]');
+      if (presetBtn && this.graphicsSettings) {
+        const preset = presetBtn.dataset.gfxPreset;
+        this.graphicsSettings.applyPreset(preset);
+        this.statusNote = `Applied ${preset.toUpperCase()} graphics preset.`;
+        this.render();
+        return;
+      }
+
+      // Graphics granular option pill
+      const optBtn = targetEl.closest('[data-gfx-opt]');
+      if (optBtn && this.graphicsSettings) {
+        const key = optBtn.dataset.gfxOpt;
+        const type = optBtn.dataset.gfxType;
+        const rawVal = optBtn.dataset.gfxValue;
+        let val = rawVal;
+        if (type === 'bool') val = rawVal === 'true';
+        else if (type === 'num') val = Number(rawVal);
+        this.graphicsSettings.setOption(key, val);
+        this.statusNote = '';
+        this.render();
+        return;
+      }
+
+      const btn = targetEl.closest('[data-action]');
       if (!btn) return;
       const action = btn.dataset.action;
       const id = btn.dataset.id;
 
-      if (action === 'equip') {
+      if (action !== 'reset-save') this.confirmReset = false;
+
+      if (action === 'gfx-reset' && this.graphicsSettings) {
+        this.graphicsSettings.resetDefaults();
+        this.statusNote = `Restored recommended defaults (${this.graphicsSettings.getPresetLabel()}).`;
+        this.render();
+      } else if (action === 'equip') {
         if (this.inventory.equip(id)) {
           this.sound.playCraft();
           this.statusNote = `Equipped ${ITEMS[id]?.name || id}.`;
@@ -115,40 +177,68 @@ export class ModalUi {
         this.statusNote = 'Progress saved to browser storage.';
         this.render();
       } else if (action === 'export-save') {
+        this.saveDraftJson = this.saveSystem.exportJson();
+        navigator.clipboard?.writeText(this.saveDraftJson).catch(() => {});
+        this.statusNote = 'Exported save JSON into box (and copied if allowed).';
+        this.render();
         const ta = document.getElementById('save-json-box');
         if (ta) {
-          ta.value = this.saveSystem.exportJson();
+          ta.value = this.saveDraftJson;
           ta.select?.();
-          navigator.clipboard?.writeText(ta.value).catch(() => {});
-          this.statusNote = 'Exported save JSON into box (and copied if allowed).';
-          this.render();
         }
       } else if (action === 'import-save') {
         const ta = document.getElementById('save-json-box');
-        if (ta && this.saveSystem.importJson(ta.value)) {
+        const raw = ta ? ta.value : this.saveDraftJson;
+        this.saveDraftJson = raw;
+        if (raw && this.saveSystem.importJson(raw)) {
           this.sound.playLevelUp();
           this.statusNote = 'Save JSON imported successfully!';
           this.render();
         } else {
-          this.statusNote = 'Invalid save JSON.';
+          this.statusNote = 'Invalid save JSON. Paste a valid Ashline save export.';
           this.render();
         }
       } else if (action === 'recall-home') {
         this.close();
         this.player.recallToLobby();
       } else if (action === 'reset-save') {
-        this.saveSystem.clearSave();
-        window.location.reload();
+        if (!this.confirmReset) {
+          this.confirmReset = true;
+          this.statusNote = 'Click CONFIRM RESET again to permanently wipe your character save.';
+          this.render();
+        } else {
+          this.saveSystem.clearSave();
+          window.location.reload();
+        }
       }
     });
 
     this.tabsEl?.addEventListener('click', (e) => {
-      const tab = e.target.closest('[data-tab]');
+      const targetEl = e.target?.nodeType === 3 ? e.target.parentElement : e.target;
+      const tab = targetEl?.closest?.('[data-tab]');
       if (!tab) return;
       this.activeTab = tab.dataset.tab;
       this.statusNote = '';
+      this.confirmReset = false;
       this.render();
     });
+  }
+
+  _formatGfxRangeValue(key, val) {
+    if (key === 'fov') return `${Math.round(val)}°`;
+    if (key === 'exposure') return `${Number(val).toFixed(2)}×`;
+    if (key === 'bloomStrength') return `${Math.round(Number(val) * 100)}%`;
+    return String(val);
+  }
+
+  _syncGfxPresetHighlights() {
+    if (!this.graphicsSettings || !this.bodyEl) return;
+    const active = this.graphicsSettings.state.preset;
+    this.bodyEl.querySelectorAll('[data-gfx-preset]').forEach((el) => {
+      el.classList.toggle('active', el.dataset.gfxPreset === active);
+    });
+    const badge = this.bodyEl.querySelector('#gfx-preset-badge');
+    if (badge) badge.textContent = this.graphicsSettings.getPresetLabel();
   }
 
   open(tab = 'bag', npc = null) {
@@ -156,6 +246,7 @@ export class ModalUi {
     this.activeTab = tab;
     this.npcContext = npc;
     this.statusNote = '';
+    this.confirmReset = false;
     this.player.setUiModalOpen(true);
     this.overlay.classList.add('open');
     this.render();
@@ -175,6 +266,7 @@ export class ModalUi {
   close() {
     this.isOpen = false;
     this.npcContext = null;
+    this.confirmReset = false;
     this.overlay.classList.remove('open');
     this.player.setUiModalOpen(false);
   }
@@ -419,6 +511,7 @@ export class ModalUi {
     const savedStr = this.saveSystem.lastSavedAt
       ? new Date(this.saveSystem.lastSavedAt).toLocaleTimeString()
       : 'Not saved yet';
+    const resetLabel = this.confirmReset ? 'CONFIRM RESET?' : 'RESET CHARACTER';
     return `
       <div class="info-banner">Auto-save runs every 15s and after crafting/trading/quests. Last saved: <strong>${savedStr}</strong></div>
       <div class="save-actions">
@@ -426,9 +519,120 @@ export class ModalUi {
         <button class="ui-btn" data-action="recall-home">TELEPORT TO LOBBY</button>
         <button class="ui-btn" data-action="export-save">EXPORT JSON</button>
         <button class="ui-btn" data-action="import-save">IMPORT JSON</button>
-        <button class="ui-btn danger" data-action="reset-save">RESET CHARACTER</button>
+        <button class="ui-btn danger" data-action="reset-save">${resetLabel}</button>
       </div>
       <textarea id="save-json-box" class="save-textarea" placeholder="Click EXPORT JSON to back up your character, or paste JSON here and click IMPORT JSON..."></textarea>
+    `;
+  }
+
+  _renderGfxSegRow(label, desc, key, type, currentVal, options) {
+    const pills = options.map(([val, text]) => {
+      const isActive = type === 'num'
+        ? Math.abs(Number(currentVal) - Number(val)) < 0.01
+        : String(currentVal) === String(val);
+      return `<button type="button" class="gfx-seg-btn ${isActive ? 'active' : ''}" data-gfx-opt="${key}" data-gfx-type="${type}" data-gfx-value="${val}">${text}</button>`;
+    }).join('');
+    return `
+      <div class="gfx-row">
+        <div class="gfx-meta">
+          <div class="gfx-label">${label}</div>
+          <div class="gfx-sub">${desc}</div>
+        </div>
+        <div class="gfx-seg">${pills}</div>
+      </div>
+    `;
+  }
+
+  _renderGfxRangeRow(label, desc, key, currentVal, min, max, step, disabled = false) {
+    return `
+      <div class="gfx-row ${disabled ? 'gfx-disabled' : ''}">
+        <div class="gfx-meta">
+          <div class="gfx-label">${label}</div>
+          <div class="gfx-sub">${desc}</div>
+        </div>
+        <div class="gfx-slider-wrap">
+          <input type="range" class="gfx-range" data-gfx-range="${key}" min="${min}" max="${max}" step="${step}" value="${currentVal}" ${disabled ? 'disabled' : ''} />
+          <span class="gfx-val" data-gfx-val="${key}">${this._formatGfxRangeValue(key, currentVal)}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  _renderGraphicsTab() {
+    if (!this.graphicsSettings) {
+      return '<div class="warn-banner">Graphics settings controller is unavailable.</div>';
+    }
+    const s = this.graphicsSettings.state;
+    const hwLabel = this.graphicsSettings.isSoftwareGpu
+      ? 'Software Renderer (LOW recommended)'
+      : this.graphicsSettings.isMobile
+        ? 'Mobile / Touch GPU (MEDIUM recommended)'
+        : 'Desktop WebGL GPU (HIGH / ULTRA recommended)';
+
+    const presets = [
+      ['low', 'LOW', 'Max FPS'],
+      ['medium', 'MEDIUM', 'Balanced'],
+      ['high', 'HIGH', 'Bloom + IBL'],
+      ['ultra', 'ULTRA', 'Full Detail'],
+    ];
+
+    const presetHtml = presets.map(([id, title, sub]) => `
+      <button type="button" class="gfx-preset-btn ${s.preset === id ? 'active' : ''}" data-gfx-preset="${id}">
+        <span class="gfx-preset-title">${title}</span>
+        <span class="gfx-preset-sub">${sub}</span>
+      </button>
+    `).join('');
+
+    return `
+      <div class="info-banner" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <span>Profile: <strong id="gfx-preset-badge">${this.graphicsSettings.getPresetLabel()}</strong> · ${hwLabel}</span>
+        <button type="button" class="ui-btn" data-action="gfx-reset">RESET DEFAULTS</button>
+      </div>
+
+      <div class="section-heading">QUALITY PRESET</div>
+      <div class="gfx-preset-grid">${presetHtml}</div>
+
+      <div class="section-heading">RENDERING &amp; LIGHTING</div>
+      <div class="gfx-list">
+        ${this._renderGfxSegRow('Render Resolution', 'Internal pixel ratio scaling (lower boosts framerate).', 'renderScale', 'num', s.renderScale, [
+          [0.75, '0.75×'], [1.0, '1.0×'], [1.25, '1.25×'], [1.5, '1.5×'], [2.0, 'Native'],
+        ])}
+        ${this._renderGfxSegRow('Shadow Quality', 'Directional sunlight shadow map resolution.', 'shadows', 'str', s.shadows, [
+          ['off', 'Off'], ['low', 'Low'], ['med', 'Med'], ['high', 'High'],
+        ])}
+        ${this._renderGfxSegRow('HDR Bloom & Grade', 'Post-processing glow, twilight tint, and vignette.', 'bloom', 'bool', s.bloom, [
+          [false, 'Off'], [true, 'On'],
+        ])}
+        ${this._renderGfxRangeRow('Bloom Intensity', 'Strength of glowing crystals, plasma bolts, and beacons.', 'bloomStrength', s.bloomStrength, 0.1, 1.4, 0.05, !s.bloom)}
+        ${this._renderGfxSegRow('Reflections & IBL', 'Procedural twilight environment map and rim fill light.', 'ibl', 'bool', s.ibl, [
+          [false, 'Off'], [true, 'On'],
+        ])}
+      </div>
+
+      <div class="section-heading">WORLD DETAIL &amp; EFFECTS</div>
+      <div class="gfx-list">
+        ${this._renderGfxSegRow('Wasteland Foliage', 'Instanced wild grass tufts and ground rubble scatter.', 'foliage', 'str', s.foliage, [
+          ['off', 'Off'], ['half', 'Half'], ['full', 'Full'],
+        ])}
+        ${this._renderGfxSegRow('Particle VFX', 'Combat sparks, plasma trails, forge embers, and shockwaves.', 'particles', 'str', s.particles, [
+          ['off', 'Off'], ['low', 'Low'], ['med', 'Med'], ['full', 'Full'],
+        ])}
+        ${this._renderGfxSegRow('Atmosphere Shaders', 'Sanctuary energy barrier, aurora ribbons, and radioactive spores.', 'atmosphereShaders', 'bool', s.atmosphereShaders, [
+          [false, 'Off'], [true, 'On'],
+        ])}
+        ${this._renderGfxSegRow('Camera Shake', 'Screen impact shake on hits, dodges, and boss slams.', 'cameraShake', 'bool', s.cameraShake, [
+          [false, 'Off'], [true, 'On'],
+        ])}
+      </div>
+
+      <div class="section-heading">DISPLAY &amp; CAMERA</div>
+      <div class="gfx-list">
+        ${this._renderGfxRangeRow('Field of View (FOV)', 'Wider FOV reveals more of the basin around you.', 'fov', s.fov, 48, 78, 1)}
+        ${this._renderGfxRangeRow('Brightness / Exposure', 'Tone-mapping exposure multiplier.', 'exposure', s.exposure, 0.75, 1.55, 0.02)}
+        ${this._renderGfxSegRow('Show FPS Counter', 'Displays live framerate readout under the minimap.', 'showFps', 'bool', s.showFps, [
+          [false, 'Off'], [true, 'On'],
+        ])}
+      </div>
     `;
   }
 
@@ -439,6 +643,7 @@ export class ModalUi {
       ['craft', 'FORGE'],
       ['shop', 'SHOP'],
       ['medic', 'LORE & MED'],
+      ['graphics', 'GRAPHICS'],
       ['save', 'SAVE'],
     ];
 
@@ -449,9 +654,12 @@ export class ModalUi {
     if (this.npcContext) {
       this.titleEl.textContent = `${this.npcContext.name} — ${this.npcContext.title}`;
       this.subtitleEl.textContent = `"${this.npcContext.greeting}"`;
+    } else if (this.activeTab === 'graphics') {
+      this.titleEl.textContent = 'GRAPHICS & DISPLAY SETTINGS';
+      this.subtitleEl.textContent = 'Changes apply live and save automatically to your browser (Hotkeys: G / O / 0).';
     } else {
       this.titleEl.textContent = 'ASHLINE FIELD TERMINAL';
-      this.subtitleEl.textContent = 'Manage equipment, quests, crafting blueprints, and character saves.';
+      this.subtitleEl.textContent = 'Manage equipment, quests, crafting blueprints, graphics, and character saves.';
     }
 
     let content = '';
@@ -460,9 +668,16 @@ export class ModalUi {
     else if (this.activeTab === 'shop') content = this._renderShopTab();
     else if (this.activeTab === 'quests') content = this._renderQuestsTab();
     else if (this.activeTab === 'medic') content = this._renderMedicTab();
+    else if (this.activeTab === 'graphics') content = this._renderGraphicsTab();
     else content = this._renderSaveTab();
 
     const toast = this.statusNote ? `<div class="status-toast">${this.statusNote}</div>` : '';
     this.bodyEl.innerHTML = toast + content;
+
+    // Restore unsaved/exported JSON text so clicking Export or invalid Import doesn't wipe the box
+    if (this.activeTab === 'save') {
+      const ta = document.getElementById('save-json-box');
+      if (ta && this.saveDraftJson) ta.value = this.saveDraftJson;
+    }
   }
 }

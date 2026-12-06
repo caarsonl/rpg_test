@@ -42,6 +42,7 @@ export class SaveSystem {
 
   applyPayload(data) {
     if (!data || typeof data !== 'object') return false;
+    if (!data.player && !data.inventory && !data.quests) return false;
     if (data.inventory) this.inventory.deserialize(data.inventory);
     if (data.player) this.player.deserialize(data.player);
     if (data.quests) this.quests.deserialize(data.quests);

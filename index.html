@@ -38,29 +38,44 @@
       color: #e6efe9;
       -webkit-text-size-adjust: 100%;
     }
-    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    canvas { position: fixed; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; touch-action: none; }
     .touch-btn span { pointer-events: none; }
-    .menu-pill, .hot-slot, .ui-btn, .tab-btn, #modal-close, #touch-toggle, #respawn-btn {
+    .menu-pill, .hot-slot, .ui-btn, .tab-btn, #modal-close, #touch-toggle, #gfx-toggle, #respawn-btn, .gfx-preset-btn, .gfx-seg-btn {
       touch-action: manipulation;
     }
 
-    #hud { position: fixed; inset: 0; pointer-events: none; }
+    #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
 
     .panel {
       position: absolute;
-      background: rgba(11, 18, 20, 0.78);
-      border: 1px solid rgba(120, 225, 195, 0.28);
-      border-radius: 8px;
+      background: linear-gradient(160deg, rgba(12, 22, 26, 0.84), rgba(8, 14, 17, 0.78));
+      border: 1px solid rgba(110, 235, 205, 0.30);
+      border-radius: 9px;
       padding: 9px 12px;
-      backdrop-filter: blur(5px);
-      -webkit-backdrop-filter: blur(5px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(160, 255, 230, 0.08);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    /* Top-left HUD stack prevents vitals & quest-tracker from ever overlapping */
+    #top-left-stack {
+      position: absolute;
+      top: calc(12px + env(safe-area-inset-top));
+      left: calc(12px + env(safe-area-inset-left));
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    #top-left-stack .panel {
+      position: relative;
+      top: auto;
+      left: auto;
     }
 
     /* Player Unit Frame (top-left) */
     #vitals {
-      top: calc(12px + env(safe-area-inset-top));
-      left: calc(12px + env(safe-area-inset-left));
-      width: 268px;
+      width: 270px;
     }
     .vitals-header {
       display: flex;
@@ -72,13 +87,14 @@
     }
     .vitals-left { display: flex; align-items: center; gap: 6px; }
     #level-badge {
-      background: linear-gradient(135deg, #2d5d56, #1d3c3b);
+      background: linear-gradient(135deg, #2d665e, #1a3a3a);
       border: 1px solid #68fff0;
-      color: #a8fff5;
+      color: #b4fff7;
       font-weight: 700;
       padding: 2px 6px;
       border-radius: 4px;
       font-size: 11px;
+      box-shadow: 0 0 10px rgba(104, 255, 240, 0.2);
     }
     .zone-pill {
       font-size: 10px;
@@ -97,15 +113,15 @@
       border-color: rgba(104, 255, 240, 0.65);
       color: #7effef;
     }
-    #shards-text { color: #ffe575; font-weight: 700; font-size: 12px; }
+    #shards-text { color: #ffe575; font-weight: 700; font-size: 12px; text-shadow: 0 0 8px rgba(255, 229, 117, 0.35); }
 
     .bar-row { margin-bottom: 6px; }
     .bar-row:last-child { margin-bottom: 0; }
     .bar-label { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: 0.05em; margin-bottom: 3px; color: #b5cfc5; }
-    .bar-track { position: relative; height: 10px; background: rgba(255, 255, 255, 0.1); border-radius: 3px; overflow: hidden; }
+    .bar-track { position: relative; height: 10px; background: rgba(255, 255, 255, 0.1); border-radius: 3px; overflow: hidden; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45); }
     .bar-fill { height: 100%; width: 100%; transition: width 0.08s linear; }
-    #hp-fill { background: linear-gradient(90deg, #c93b3b, #f06553); }
-    #rad-fill { background: linear-gradient(90deg, #32b86d, #b8ff47); width: 0%; }
+    #hp-fill { background: linear-gradient(90deg, #b82f2f, #f26852); box-shadow: 0 0 8px rgba(242, 104, 82, 0.4); }
+    #rad-fill { background: linear-gradient(90deg, #28b566, #bdff4a); width: 0%; box-shadow: 0 0 8px rgba(189, 255, 74, 0.4); }
     #rad-threshold { position: absolute; left: 35%; top: 0; bottom: 0; width: 2px; background: rgba(255, 255, 255, 0.78); }
     #xp-track { height: 5px; margin-top: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 3px; overflow: hidden; }
     #xp-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #d69c2f, #ffe875); }
@@ -113,11 +129,9 @@
     #rad-status.safe { color: #75fff0; }
     #rad-status.danger { color: #ff6b6b; font-weight: 700; }
 
-    /* Active Quest Tracker (below vitals) */
+    /* Active Quest Tracker (stacked cleanly below vitals) */
     #quest-tracker {
-      top: calc(140px + env(safe-area-inset-top));
-      left: calc(12px + env(safe-area-inset-left));
-      width: 245px;
+      width: 248px;
       font-size: 11px;
       line-height: 1.45;
     }
@@ -135,20 +149,23 @@
       display: flex;
       gap: 6px;
       pointer-events: auto;
-      z-index: 12;
+      z-index: 15;
     }
     .menu-pill {
-      background: rgba(12, 21, 23, 0.82);
-      border: 1px solid rgba(120, 225, 195, 0.36);
-      color: #d7f3ea;
-      border-radius: 6px;
-      padding: 6px 10px;
+      background: linear-gradient(180deg, rgba(16, 29, 32, 0.88), rgba(10, 18, 21, 0.84));
+      border: 1px solid rgba(115, 232, 200, 0.38);
+      color: #dff7ef;
+      border-radius: 7px;
+      padding: 6px 11px;
       font-family: inherit;
       font-size: 11px;
       font-weight: 700;
       letter-spacing: 0.06em;
       cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
     }
+    .menu-pill:hover { background: rgba(34, 74, 70, 0.88); border-color: rgba(120, 255, 228, 0.72); }
     .menu-pill:active { transform: scale(0.95); background: rgba(50, 120, 105, 0.8); }
 
     /* Live Circular Minimap (top-right) */
@@ -159,25 +176,51 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 5px;
+      gap: 6px;
+      z-index: 14;
     }
     #minimap-canvas {
       width: 132px;
       height: 132px;
       border-radius: 50%;
-      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.55), 0 0 14px rgba(88, 245, 220, 0.14);
     }
-    #touch-toggle {
+    .mini-pill-row {
+      display: flex;
+      gap: 5px;
       pointer-events: auto;
-      background: rgba(12, 20, 22, 0.82);
-      border: 1px solid rgba(130, 230, 185, 0.36);
-      color: #b8e8d4;
+    }
+    #touch-toggle, #gfx-toggle {
+      pointer-events: auto;
+      background: rgba(12, 22, 25, 0.84);
+      border: 1px solid rgba(120, 230, 195, 0.38);
+      color: #c2efe0;
       border-radius: 999px;
-      padding: 4px 10px;
+      padding: 4px 9px;
       font-family: inherit;
-      font-size: 10px;
+      font-size: 9px;
+      font-weight: 700;
       letter-spacing: 0.06em;
       cursor: pointer;
+    }
+    #gfx-toggle {
+      border-color: rgba(110, 235, 255, 0.45);
+      color: #9ef4ff;
+    }
+    #gfx-toggle:hover, #touch-toggle:hover {
+      background: rgba(28, 62, 64, 0.9);
+      border-color: rgba(130, 250, 230, 0.8);
+    }
+    #fps-badge {
+      display: none;
+      background: rgba(10, 20, 22, 0.82);
+      border: 1px solid rgba(120, 245, 165, 0.45);
+      color: #8cffb2;
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
     }
 
     /* Desktop controls hint (bottom-left) */
@@ -198,38 +241,43 @@
       left: 50%;
       transform: translateX(-50%);
       display: flex;
-      gap: 7px;
+      gap: 8px;
       pointer-events: auto;
     }
     .hot-slot {
       position: relative;
-      width: 58px;
-      height: 52px;
-      background: rgba(12, 20, 22, 0.84);
-      border: 1px solid rgba(130, 225, 195, 0.42);
-      border-radius: 7px;
+      width: 60px;
+      height: 54px;
+      background: linear-gradient(175deg, rgba(16, 28, 32, 0.88), rgba(9, 16, 19, 0.86));
+      border: 1px solid rgba(120, 230, 200, 0.44);
+      border-radius: 8px;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      color: #e6f6ef;
+      color: #e9f8f2;
       font-size: 10px;
       font-weight: 700;
       text-align: center;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(160, 255, 230, 0.1);
+      transition: transform 0.08s ease, border-color 0.14s ease, box-shadow 0.14s ease;
     }
+    .hot-slot:hover { border-color: rgba(130, 255, 224, 0.82); box-shadow: 0 0 14px rgba(104, 255, 224, 0.22); }
     .hot-slot:active { transform: scale(0.94); }
+    #slot-surge { border-color: rgba(155, 255, 90, 0.5); }
+    #slot-bolt { border-color: rgba(104, 245, 255, 0.52); }
     .hot-key {
       position: absolute;
-      top: 2px;
-      left: 4px;
+      top: 3px;
+      left: 5px;
       font-size: 9px;
       color: #88b5a6;
     }
     .hot-qty {
       position: absolute;
-      bottom: 2px;
-      right: 4px;
+      bottom: 3px;
+      right: 5px;
       font-size: 10px;
       color: #ffe575;
     }
@@ -237,23 +285,23 @@
     /* Zone Discovery Banner */
     #zone-banner {
       position: absolute;
-      top: 64px;
+      top: 58px;
       left: 50%;
       transform: translateX(-50%) translateY(-10px);
       text-align: center;
-      padding: 8px 22px;
+      padding: 8px 26px;
       border-radius: 8px;
-      background: linear-gradient(90deg, rgba(10, 18, 20, 0), rgba(10, 18, 20, 0.88), rgba(10, 18, 20, 0));
-      border-top: 1px solid rgba(130, 235, 205, 0.4);
-      border-bottom: 1px solid rgba(130, 235, 205, 0.4);
+      background: linear-gradient(90deg, rgba(10, 18, 20, 0), rgba(10, 20, 24, 0.88), rgba(10, 18, 20, 0));
+      border-top: 1px solid rgba(120, 245, 215, 0.45);
+      border-bottom: 1px solid rgba(120, 245, 215, 0.45);
       opacity: 0;
       transition: opacity 0.35s ease, transform 0.35s ease;
       pointer-events: none;
-      min-width: 280px;
+      min-width: 290px;
     }
     #zone-banner.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
-    #zone-banner-title { font-size: 17px; font-weight: 700; letter-spacing: 0.16em; }
-    #zone-banner-sub { font-size: 11px; color: #c7dcd3; margin-top: 2px; }
+    #zone-banner-title { font-size: 17px; font-weight: 700; letter-spacing: 0.18em; text-shadow: 0 0 14px rgba(104, 255, 240, 0.38); }
+    #zone-banner-sub { font-size: 11px; color: #cde2da; margin-top: 2px; }
 
     /* World Boss Bar */
     #boss-bar {
@@ -298,11 +346,15 @@
       pointer-events: none;
       white-space: nowrap;
       font-size: 11px;
-      color: #fff3bf;
-      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95);
+      color: #fff4c4;
+      background: rgba(8, 15, 18, 0.56);
+      border: 1px solid rgba(130, 230, 200, 0.22);
+      border-radius: 6px;
+      padding: 3px 7px;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
       display: none;
     }
-    .npc-sub { font-size: 9px; color: #8fe8d8; }
+    .npc-sub { font-size: 9px; color: #96efe0; }
     .npc-quest-mark {
       display: inline-block;
       background: #ffe047;
@@ -537,6 +589,104 @@
       padding: 8px;
     }
 
+    /* Graphics Settings Panel */
+    .gfx-preset-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 7px;
+      margin-bottom: 10px;
+    }
+    .gfx-preset-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(120, 210, 190, 0.28);
+      border-radius: 7px;
+      padding: 9px 6px;
+      color: #cfe8df;
+      font-family: inherit;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .gfx-preset-btn:hover { background: rgba(45, 96, 88, 0.38); border-color: rgba(120, 245, 215, 0.65); }
+    .gfx-preset-btn.active {
+      background: rgba(44, 138, 118, 0.42);
+      border-color: #70ffe8;
+      box-shadow: 0 0 12px rgba(104, 255, 232, 0.25);
+      color: #f0fffc;
+    }
+    .gfx-preset-title { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; }
+    .gfx-preset-sub { font-size: 9px; color: #9bc4b7; }
+    .gfx-preset-btn.active .gfx-preset-sub { color: #b6fff2; }
+
+    .gfx-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .gfx-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(120, 200, 180, 0.15);
+      border-radius: 6px;
+      padding: 8px 11px;
+    }
+    .gfx-row.gfx-disabled { opacity: 0.48; }
+    .gfx-meta { flex: 1; min-width: 180px; }
+    .gfx-label { font-size: 12px; font-weight: 700; color: #e2f7ef; }
+    .gfx-sub { font-size: 10px; color: #9bb8ae; margin-top: 2px; }
+
+    .gfx-seg {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .gfx-seg-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(120, 210, 185, 0.26);
+      color: #b8d6cc;
+      border-radius: 5px;
+      padding: 5px 9px;
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .gfx-seg-btn:hover { border-color: rgba(120, 245, 215, 0.65); color: #eafff9; }
+    .gfx-seg-btn.active {
+      background: rgba(54, 152, 126, 0.55);
+      border-color: #70ffe8;
+      color: #ffffff;
+    }
+
+    .gfx-slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 185px;
+    }
+    .gfx-range {
+      flex: 1;
+      accent-color: #68fff0;
+      cursor: pointer;
+      touch-action: pan-x;
+    }
+    .gfx-val {
+      min-width: 44px;
+      text-align: right;
+      font-size: 11px;
+      font-weight: 700;
+      color: #9ef4ff;
+    }
+
     /* Mobile / Touch Controls */
     #touch-controls {
       position: fixed;
@@ -554,7 +704,7 @@
     }
     body.touch-active .hot-slot { width: 48px; height: 42px; font-size: 9px; }
     body.touch-active #vitals { width: min(215px, 42vw); padding: 7px 9px; }
-    body.touch-active #quest-tracker { top: calc(128px + env(safe-area-inset-top)); width: min(205px, 40vw); padding: 6px 8px; font-size: 10px; }
+    body.touch-active #quest-tracker { width: min(205px, 40vw); padding: 6px 8px; font-size: 10px; }
     body.touch-active #minimap-canvas { width: 102px; height: 102px; }
 
     #joy-base {
@@ -627,9 +777,13 @@
     #btn-surge { right: 6px; bottom: 86px; width: 58px; height: 58px; font-size: 10px; }
     #btn-harvest { right: 78px; bottom: 76px; width: 62px; height: 62px; font-size: 9px; line-height: 1.15; }
 
+    @media (max-width: 820px) {
+      #top-menu { gap: 4px; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; }
+      .menu-pill { padding: 5px 8px; font-size: 10px; }
+    }
     @media (max-width: 720px) {
-      #top-menu { gap: 4px; }
-      .menu-pill { padding: 5px 7px; font-size: 10px; }
+      #top-menu { gap: 4px; top: calc(8px + env(safe-area-inset-top)); }
+      .menu-pill { padding: 4px 7px; font-size: 9px; }
       #quest-tracker { display: none; }
       #hotbar { bottom: calc(12px + env(safe-area-inset-bottom)); }
       #action-pad { transform: scale(0.88); transform-origin: bottom right; right: calc(10px + env(safe-area-inset-right)); }
@@ -640,8 +794,12 @@
   <script>
     // Synchronous iOS/iPadOS anti-zoom & anti-callout guard (preserves modal tap & scroll on .ui-interactive)
     (function () {
+      function asElement(target) {
+        return target && target.nodeType === 3 ? target.parentElement : target;
+      }
       function isInteractiveUi(target) {
-        return target && target.closest && target.closest('.ui-interactive');
+        var el = asElement(target);
+        return Boolean(el && el.closest && el.closest('.ui-interactive'));
       }
 
       ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach(function (ev) {
@@ -694,43 +852,50 @@
   <div id="hud">
     <div id="npc-labels"></div>
 
-    <div id="vitals" class="panel">
-      <div class="vitals-header">
-        <div class="vitals-left">
-          <span id="level-badge">LV.1</span>
-          <span id="zone-badge" class="zone-pill safe">SAFE LOBBY</span>
+    <div id="top-left-stack">
+      <div id="vitals" class="panel">
+        <div class="vitals-header">
+          <div class="vitals-left">
+            <span id="level-badge">LV.1</span>
+            <span id="zone-badge" class="zone-pill safe">SAFE LOBBY</span>
+          </div>
+          <span id="shards-text">35 ◈</span>
         </div>
-        <span id="shards-text">35 ◈</span>
-      </div>
-      <div class="bar-row">
-        <div class="bar-label"><span>HEALTH</span><span id="hp-text">100 / 100</span></div>
-        <div class="bar-track"><div id="hp-fill" class="bar-fill"></div></div>
-      </div>
-      <div class="bar-row">
-        <div class="bar-label"><span>RADIATION / MUTAGEN</span><span id="rad-text">0%</span></div>
-        <div class="bar-track">
-          <div id="rad-fill" class="bar-fill"></div>
-          <div id="rad-threshold" title="35% Mutagen Surge threshold"></div>
+        <div class="bar-row">
+          <div class="bar-label"><span>HEALTH</span><span id="hp-text">100 / 100</span></div>
+          <div class="bar-track"><div id="hp-fill" class="bar-fill"></div></div>
         </div>
-        <div id="rad-status" class="safe">Sanctuary Shield Active</div>
+        <div class="bar-row">
+          <div class="bar-label"><span>RADIATION / MUTAGEN</span><span id="rad-text">0%</span></div>
+          <div class="bar-track">
+            <div id="rad-fill" class="bar-fill"></div>
+            <div id="rad-threshold" title="35% Mutagen Surge threshold"></div>
+          </div>
+          <div id="rad-status" class="safe">Sanctuary Shield Active</div>
+        </div>
+        <div id="xp-track"><div id="xp-fill"></div></div>
+        <div class="bar-label" style="margin-top:3px;margin-bottom:0"><span id="xp-text">XP 0 / 100</span><span>I: Bag · H: Lobby</span></div>
       </div>
-      <div id="xp-track"><div id="xp-fill"></div></div>
-      <div class="bar-label" style="margin-top:3px;margin-bottom:0"><span id="xp-text">XP 0 / 100</span><span>I: Bag · H: Lobby</span></div>
-    </div>
 
-    <div id="quest-tracker" class="panel"></div>
+      <div id="quest-tracker" class="panel"></div>
+    </div>
 
     <div id="top-menu" class="ui-interactive">
       <button id="hud-btn-bag" class="menu-pill" type="button">BAG</button>
       <button id="hud-btn-quest" class="menu-pill" type="button">QUEST</button>
       <button id="hud-btn-craft" class="menu-pill" type="button">FORGE</button>
       <button id="hud-btn-home" class="menu-pill" type="button">LOBBY</button>
+      <button id="hud-btn-gfx" class="menu-pill" type="button">GFX</button>
       <button id="hud-btn-save" class="menu-pill" type="button">SAVE</button>
     </div>
 
     <div id="minimap-wrap">
       <canvas id="minimap-canvas" width="132" height="132"></canvas>
-      <div id="touch-toggle" class="ui-interactive" role="button">TOUCH: OFF · v2.0</div>
+      <div class="mini-pill-row ui-interactive">
+        <button id="gfx-toggle" class="ui-interactive" type="button" title="Open Graphics Settings (G / O / 0)">GFX: HIGH</button>
+        <button id="touch-toggle" class="ui-interactive" type="button">TOUCH: OFF</button>
+      </div>
+      <div id="fps-badge">-- FPS</div>
     </div>
 
     <div id="boss-bar">
@@ -747,10 +912,10 @@
     </div>
 
     <div id="controls" class="panel">
-      <strong>Click canvas / RMB</strong> Orbit Camera · <strong>WASD</strong> Move<br />
+      <strong>RMB Drag / Arrows</strong> Orbit Camera · <strong>WASD</strong> Move<br />
       <strong>LMB / J</strong> Melee · <strong>R / 4</strong> Plasma Bolt · <strong>Space</strong> Dodge<br />
       <strong>Q / 3</strong> Surge · <strong>E / F</strong> Talk NPC / Hold Harvest<br />
-      <strong>1-2</strong> Tonics · <strong>I</strong> Bag · <strong>L</strong> Quests · <strong>H</strong> Lobby Recall
+      <strong>1-2</strong> Tonics · <strong>I</strong> Bag · <strong>L</strong> Quests · <strong>G</strong> Graphics · <strong>H</strong> Lobby
     </div>
 
     <div id="hotbar" class="ui-interactive">

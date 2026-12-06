@@ -2,18 +2,20 @@ import * as THREE from 'three';
 import { createResourceNodeMesh } from '../world/ProceduralAssets.js';
 
 export class HarvestSystem {
-  constructor(scene, terrain, sound, hud, inventory, quests) {
+  constructor(scene, terrain, sound, hud, inventory, quests, vfx = null) {
     this.scene = scene;
     this.terrain = terrain;
     this.sound = sound;
     this.hud = hud;
     this.inventory = inventory;
     this.quests = quests;
+    this.vfx = vfx;
 
     this.nodes = [];
     this.activeNode = null;
     this.channelProgress = 0;
     this.tickTimer = 0;
+    this.moteTimer = 0;
     this.holdingInteract = false;
     this.touchHolding = false;
     this.hasTarget = false;
@@ -80,6 +82,13 @@ export class HarvestSystem {
     this.activeNode = null;
   }
 
+  _nodeColor(kind) {
+    if (kind === 'quartz') return 0x7ef2ff;
+    if (kind === 'moss') return 0x5effa0;
+    if (kind === 'boss_carcass') return 0xe085ff;
+    return 0xc4ff5e;
+  }
+
   _completeHarvest(node) {
     const labelPos = node.position.clone().add(new THREE.Vector3(0, 1.6, 0));
 
@@ -112,6 +121,7 @@ export class HarvestSystem {
       this.hud.spawnFloatingText(labelPos, '+1 Rad Gland  +8 Shards', '#c9ff54');
     }
 
+    this.vfx?.spawnHealBurst(node.position, this._nodeColor(node.kind), 18);
     this.sound.playHarvestDone();
     this.interrupt();
 
@@ -140,7 +150,7 @@ export class HarvestSystem {
       }
 
       if (node.kind === 'carcass' || node.kind === 'boss_carcass') {
-        const baseY = node.kind === 'boss_carcass' ? 0.9 : 0.65;
+        const baseY = node.kind === 'boss_carcass' ? 1.0 : 0.72;
         node.mesh.children[0].position.y = baseY + Math.sin(elapsed * 3.5) * 0.14;
         node.mesh.children[0].rotation.y = elapsed * 1.4;
       }
@@ -150,6 +160,15 @@ export class HarvestSystem {
         nearestDist = d;
         nearest = node;
       }
+    }
+
+    if (player.uiModalOpen) {
+      this.holdingInteract = false;
+      this.touchHolding = false;
+      this.hasTarget = false;
+      this.interrupt();
+      this.hud.updateInteractPrompt(null, 0);
+      return;
     }
 
     if (blockedByNpc || !nearest || player.isDead || player.dodgeTimer > 0) {
@@ -170,6 +189,11 @@ export class HarvestSystem {
       if (this.tickTimer <= 0) {
         this.sound.playHarvestTick();
         this.tickTimer = 0.24;
+      }
+      this.moteTimer -= dt;
+      if (this.moteTimer <= 0) {
+        this.moteTimer = 0.08;
+        this.vfx?.spawnHarvestMote(nearest.position, player.position, this._nodeColor(nearest.kind));
       }
       if (this.channelProgress >= 1) {
         this._completeHarvest(nearest);

@@ -47,7 +47,7 @@ export class MobileControls {
   _applyEnabledState() {
     document.body.classList.toggle('touch-active', this.enabled);
     if (this.btnToggle) {
-      this.btnToggle.textContent = this.enabled ? 'TOUCH: ON · v2.0' : 'TOUCH: OFF · v2.0';
+      this.btnToggle.textContent = this.enabled ? 'TOUCH: ON' : 'TOUCH: OFF';
     }
   }
 
@@ -306,10 +306,15 @@ export class MobileControls {
     }, { passive: false });
   }
 
+  _isUiTarget(target) {
+    const el = target && target.nodeType === 3 ? target.parentElement : target;
+    return Boolean(el && el.closest && el.closest('.ui-interactive'));
+  }
+
   _bindGlobalTouchLifecycle() {
     window.addEventListener('touchmove', (e) => {
       if (this.player.uiModalOpen) return;
-      if (e.target.closest?.('.ui-interactive')) return;
+      if (this._isUiTarget(e.target)) return;
       e.preventDefault();
       this.lastTouchTime = Date.now();
 
@@ -344,7 +349,7 @@ export class MobileControls {
         this.resetAll();
         return;
       }
-      if (!e.target.closest?.('.ui-interactive')) {
+      if (!this._isUiTarget(e.target)) {
         e.preventDefault();
       }
       this.lastTouchTime = Date.now();

@@ -63,7 +63,7 @@ const ARCHETYPES = {
 };
 
 class WorldEnemy {
-  constructor(id, kind, homeX, homeZ, scene, terrain, sound, hud, onDeath) {
+  constructor(id, kind, homeX, homeZ, scene, terrain, sound, hud, onDeath, vfx = null) {
     this.id = id;
     this.kind = kind;
     this.cfg = ARCHETYPES[kind];
@@ -77,6 +77,7 @@ class WorldEnemy {
     this.sound = sound;
     this.hud = hud;
     this.onDeath = onDeath;
+    this.vfx = vfx;
 
     this.home = new THREE.Vector3(homeX, 0, homeZ);
     this.meshParts = createEnemyMesh(kind);
@@ -87,8 +88,15 @@ class WorldEnemy {
     this.slamRing = null;
     if (this.isBoss) {
       this.slamRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.6, 8.2, 36),
-        new THREE.MeshBasicMaterial({ color: 0xd05cff, transparent: true, opacity: 0, side: THREE.DoubleSide }),
+        new THREE.RingGeometry(0.6, 8.2, 44),
+        new THREE.MeshBasicMaterial({
+          color: 0xd05cff,
+          transparent: true,
+          opacity: 0,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
       );
       this.slamRing.rotation.x = -Math.PI / 2;
       this.scene.add(this.slamRing);
@@ -262,6 +270,7 @@ class WorldEnemy {
       if (this.stateTimer <= 0) {
         this.meshParts.body.position.y = 0;
         this.sound.playBossSlam();
+        this.vfx?.spawnBossSlam(this.position);
         if (distToPlayer <= 8.4) {
           player.takeDamage(this.cfg.slamDamage, this.position, harvestSystem);
         }
@@ -277,6 +286,9 @@ class WorldEnemy {
     }
 
     // Visual material states
+    if (this.slamRing && this.state !== 'BOSS_SLAM_TELEGRAPH') {
+      this.slamRing.material.opacity = 0;
+    }
     if (this.hitFlashTimer > 0) {
       this.meshParts.hideMat.emissive.setHex(0xffffff);
     } else if (this.state === 'TELEGRAPH' || this.state === 'BOSS_SLAM_TELEGRAPH') {
@@ -293,16 +305,19 @@ class WorldEnemy {
     this.mesh.position.copy(this.position);
     this.mesh.rotation.y = this.facingYaw;
 
-    this.animTime += dt * (moveSpeed > 0 ? 11.5 : 2);
+    this.animTime += dt * (moveSpeed > 0 ? 11.5 : 2.4);
     this.meshParts.legs.forEach((leg, idx) => {
       const phase = idx % 2 === 0 ? 1 : -1;
       leg.rotation.x = moveSpeed > 0 ? Math.sin(this.animTime) * 0.6 * phase : 0;
     });
+    if (this.meshParts.tail) {
+      this.meshParts.tail.rotation.y = Math.sin(this.animTime * 0.75) * (moveSpeed > 0 ? 0.36 : 0.16);
+    }
   }
 }
 
 export class EnemyManager {
-  constructor(scene, terrain, sound, hud, player, harvestSystem, quests) {
+  constructor(scene, terrain, sound, hud, player, harvestSystem, quests, vfx = null) {
     this.enemies = [];
     this.boss = null;
 
@@ -328,12 +343,17 @@ export class EnemyManager {
       const enemy = new WorldEnemy(i + 1, kind, x, z, scene, terrain, sound, hud, (deadEnemy) => {
         player.gainXp(deadEnemy.cfg.xpReward);
         quests?.recordEvent('kill', deadEnemy.kind, 1);
+        vfx?.spawnHitSparks(
+          deadEnemy.position.clone().add(new THREE.Vector3(0, 1.3 * deadEnemy.meshParts.scale, 0)),
+          deadEnemy.meshParts.baseGlow,
+          true,
+        );
         harvestSystem.spawnNode(
           deadEnemy.isBoss ? 'boss_carcass' : 'carcass',
           deadEnemy.position.clone(),
           deadEnemy.cfg.drop,
         );
-      });
+      }, vfx);
       this.enemies.push(enemy);
       if (enemy.isBoss) this.boss = enemy;
     });

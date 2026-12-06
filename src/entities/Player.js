@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { createScavengerMesh } from '../world/ProceduralAssets.js';
 
 export class Player {
-  constructor(scene, camera, terrain, sound, hud, inventory) {
+  constructor(scene, camera, terrain, sound, hud, inventory, vfx = null) {
     this.scene = scene;
     this.camera = camera;
     this.terrain = terrain;
     this.sound = sound;
     this.hud = hud;
     this.inventory = inventory;
+    this.vfx = vfx;
 
     this.meshParts = createScavengerMesh();
     this.mesh = this.meshParts.root;
@@ -48,16 +49,23 @@ export class Player {
     this.comboResetTimer = 0;
     this.hitEnemyIds = new Set();
 
-    // Ranged Plasma Bolt
+    // Ranged Plasma Bolt (glowing elongated HDR core)
     this.rangedCooldown = 0;
     this.bolts = [];
-    this.boltGeo = new THREE.SphereGeometry(0.22, 8, 8);
-    this.boltMat = new THREE.MeshBasicMaterial({ color: 0x7effe0 });
+    this.boltGeo = new THREE.SphereGeometry(0.24, 10, 10);
+    this.boltMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 2.4, 2.2) });
 
     // Mutagen Surge ring
     this.surgeRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.5, 0.95, 28),
-      new THREE.MeshBasicMaterial({ color: 0x9cff57, transparent: true, opacity: 0, side: THREE.DoubleSide }),
+      new THREE.RingGeometry(0.5, 0.95, 36),
+      new THREE.MeshBasicMaterial({
+        color: 0x9cff57,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
     );
     this.surgeRing.rotation.x = -Math.PI / 2;
     this.scene.add(this.surgeRing);
@@ -66,13 +74,21 @@ export class Player {
 
     // Level-up golden light pillar VFX
     this.levelUpPillar = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.15, 1.15, 6.5, 16, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0xffe26a, transparent: true, opacity: 0, side: THREE.DoubleSide }),
+      new THREE.CylinderGeometry(1.15, 1.15, 7.2, 20, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xffe26a,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
     );
     this.scene.add(this.levelUpPillar);
     this.levelUpTimer = 0;
 
     this.geigerTimer = 0;
+    this.stepDustTimer = 0;
     this.animTime = 0;
     this.keys = new Set();
     this.isDraggingOrbit = false;
@@ -115,6 +131,10 @@ export class Player {
     this.meshParts.visorMat.color.setHex(this.stats.visorColor);
     this.meshParts.visorMat.emissive.setHex(this.stats.visorColor);
     this.meshParts.bladeMat.color.setHex(this.stats.bladeColor);
+    if (this.meshParts.bladeEdgeMat) {
+      this.meshParts.bladeEdgeMat.color.setHex(this.stats.bladeColor);
+      this.meshParts.bladeEdgeMat.emissive.setHex(this.stats.bladeColor);
+    }
     this.meshParts.slashArc.material.color.setHex(this.stats.bladeColor);
   }
 
@@ -136,6 +156,7 @@ export class Player {
 
     if (leveled) {
       this.levelUpTimer = 1.4;
+      this.vfx?.spawnHealBurst(this.position, 0xffe46e, 28);
       this.sound.playLevelUp();
       this.hud.showZoneBanner(`LEVEL UP — LV. ${this.level}`, 'Max HP & Combat Power Increased!', '#ffe475');
     }
@@ -185,26 +206,28 @@ export class Player {
 
     window.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'mouse' || this.uiModalOpen) return;
-      if (e.button === 2) {
-        this.isDraggingOrbit = true;
-      } else if (e.button === 0 && e.target.tagName === 'CANVAS') {
-        if (document.pointerLockElement !== document.body) {
-          document.body.requestPointerLock?.();
-        }
+      const isGameCanvas =
+        (e.target?.tagName === 'CANVAS' && e.target.id !== 'minimap-canvas') ||
+        Boolean(document.pointerLockElement);
+      if (e.button === 2 || e.button === 1) {
+        if (isGameCanvas) this.isDraggingOrbit = true;
+      } else if (e.button === 0 && isGameCanvas) {
         if (!this.isDead) this.tryAttack();
       }
     });
 
     window.addEventListener('pointerup', (e) => {
-      if (e.pointerType === 'mouse' && e.button === 2) this.isDraggingOrbit = false;
+      if (e.pointerType === 'mouse' && (e.button === 2 || e.button === 1)) {
+        this.isDraggingOrbit = false;
+      }
     });
 
     window.addEventListener('contextmenu', (e) => e.preventDefault());
 
     window.addEventListener('mousemove', (e) => {
       if (this.uiModalOpen) return;
-      if (document.pointerLockElement === document.body || this.isDraggingOrbit) {
-        this.orbitBy(-e.movementX * 0.0032, e.movementY * 0.0026);
+      if (document.pointerLockElement || this.isDraggingOrbit) {
+        this.orbitBy(-e.movementX * 0.0042, e.movementY * 0.0032);
       }
     });
 
@@ -235,6 +258,8 @@ export class Player {
     const res = this.inventory.useConsumable(itemId, this);
     if (!res.ok) return false;
     this.sound.playHeal();
+    const vfxColor = res.def.radDelta < 0 ? 0x68fff0 : res.def.radDelta > 0 ? 0xa8ff57 : 0x7effaa;
+    this.vfx?.spawnHealBurst(this.position, vfxColor, 18);
     const msg = res.def.radDelta < 0
       ? `-${Math.abs(res.def.radDelta)}% RAD  +${res.def.heal} HP`
       : res.def.radDelta > 0
@@ -248,6 +273,7 @@ export class Player {
     if (this.isDead) return;
     this.position.set(0, this.terrain.getHeight(0, 8.5), 8.5);
     this.facingYaw = Math.PI;
+    this.vfx?.spawnHealBurst(this.position, 0x68fff0, 22);
     this.sound.playHeal();
     this.hud.showZoneBanner('SANCTUARY RECALL', 'Returned safely to Aegis Sanctuary', '#68fff0');
   }
@@ -263,6 +289,7 @@ export class Player {
     this.facingYaw = Math.atan2(this.dodgeDir.x, this.dodgeDir.z);
     this.dodgeTimer = this.dodgeDuration;
     this.dodgeCooldown = 0.8;
+    this.vfx?.spawnDust(this.position, 8, 0x8ea6a0);
     this.sound.playDodge();
   }
 
@@ -300,9 +327,12 @@ export class Player {
     }
 
     const mesh = new THREE.Mesh(this.boltGeo, this.boltMat);
-    const startPos = this.position.clone().add(new THREE.Vector3(dir.x * 0.8, 1.35, dir.z * 0.8));
+    mesh.scale.set(0.75, 0.75, 2.3);
+    mesh.rotation.y = Math.atan2(dir.x, dir.z);
+    const startPos = this.position.clone().add(new THREE.Vector3(dir.x * 0.85, 1.35, dir.z * 0.85));
     mesh.position.copy(startPos);
     this.scene.add(mesh);
+    this.vfx?.spawnHitSparks(startPos, 0x7effe0, false);
     this.bolts.push({ mesh, dir, life: 1.15 });
     this.sound.playRangedShot();
   }
@@ -314,6 +344,7 @@ export class Player {
     this.hp = Math.min(this.maxHp, this.hp + heal);
     this.surgeTimer = 0.45;
     this.surgePendingHit = true;
+    this.vfx?.spawnSurgeBurst(this.position);
     this.sound.playSurge();
     this.hud.spawnFloatingText(this.position.clone().add(new THREE.Vector3(0, 2.3, 0)), `+${heal} BIO-SURGE`, '#8eff6a');
   }
@@ -330,12 +361,15 @@ export class Player {
     if (this.terrain.isInSafeZone(this.position)) return false;
     if (this.isInvulnerable) {
       this.hud.spawnFloatingText(this.position.clone().add(new THREE.Vector3(0, 2.2, 0)), 'DODGED!', '#7ef5ff');
+      this.vfx?.spawnHealBurst(this.position, 0x7ef5ff, 8);
       return false;
     }
 
     const mitigated = Math.max(3, Math.round(rawAmount - this.stats.def * 0.45));
     this.hp = Math.max(0, this.hp - mitigated);
     this.sound.playPlayerHurt();
+    this.vfx?.spawnHitSparks(this.position.clone().add(new THREE.Vector3(0, 1.3, 0)), 0xff5a5a, false);
+    this.vfx?.addCameraShake(0.22);
     harvestSystem?.interrupt();
     this.hud.spawnFloatingText(this.position.clone().add(new THREE.Vector3(0, 2.1, 0)), `-${mitigated}`, '#ff5e5e');
 
@@ -346,7 +380,8 @@ export class Player {
 
     if (this.hp <= 0) {
       this.isDead = true;
-      this.meshParts.rig.rotation.z = Math.PI / 2;
+      this.meshParts.rig.rotation.set(0, 0, Math.PI / 2);
+      this.meshParts.rig.position.y = 0.35;
       this.hud.setDeathVisible(true);
     }
     return true;
@@ -359,6 +394,8 @@ export class Player {
     this.position.set(0, this.terrain.getHeight(0, 8.5), 8.5);
     this.facingYaw = Math.PI;
     this.meshParts.rig.rotation.set(0, 0, 0);
+    this.meshParts.rig.position.y = 0;
+    this.vfx?.spawnHealBurst(this.position, 0x68fff0, 24);
     this.hud.setDeathVisible(false);
     this.hud.showZoneBanner('REDEPLOYED', 'Aegis Sanctuary — Safe Lobby', '#68fff0');
   }
@@ -371,14 +408,26 @@ export class Player {
     if (this.rangedCooldown > 0) this.rangedCooldown = Math.max(0, this.rangedCooldown - dt);
     if (this.comboResetTimer > 0) this.comboResetTimer = Math.max(0, this.comboResetTimer - dt);
 
+    // Optional keyboard camera orbit (Arrow keys for trackpad users)
+    if (!this.uiModalOpen) {
+      if (this.keys.has('ArrowLeft')) this.orbitBy(2.1 * dt, 0);
+      if (this.keys.has('ArrowRight')) this.orbitBy(-2.1 * dt, 0);
+      if (this.keys.has('ArrowUp')) this.orbitBy(0, -1.4 * dt);
+      if (this.keys.has('ArrowDown')) this.orbitBy(0, 1.4 * dt);
+    }
+
     // Movement & dodge-roll
     let speedFactor = 0;
+    let rollArcY = 0;
     if (!this.isDead) {
       if (this.dodgeTimer > 0) {
         this.dodgeTimer = Math.max(0, this.dodgeTimer - dt);
         this.position.addScaledVector(this.dodgeDir, 14.5 * dt);
         const rollProgress = 1 - this.dodgeTimer / this.dodgeDuration;
         this.meshParts.rig.rotation.x = rollProgress * Math.PI * 2;
+        // Lift pivot cleanly during forward tumble so body never clips underground
+        rollArcY = Math.sin(rollProgress * Math.PI) * 1.15;
+        this.vfx?.spawnDodgeTrail(this.position, this.stats.visorColor);
       } else {
         this.meshParts.rig.rotation.x = 0;
         const moveDir = this._getMoveInputVector();
@@ -396,7 +445,7 @@ export class Player {
     }
 
     for (const mat of this.meshParts.bodyMats) {
-      mat.emissive?.setHex(this.isInvulnerable ? 0x267580 : 0x000000);
+      mat.emissive?.setHex(this.isInvulnerable ? 0x2a8896 : 0x000000);
     }
 
     this.terrain.resolveObstacles(this.position, 0.55);
@@ -404,18 +453,48 @@ export class Player {
     this.mesh.position.copy(this.position);
     this.mesh.rotation.y = this.facingYaw;
 
-    this.animTime += dt * (speedFactor > 0.05 ? 11.5 : 2);
+    this.animTime += dt * (speedFactor > 0.05 ? 11.5 : 2.2);
     const swing = speedFactor > 0.05 ? Math.sin(this.animTime) * 0.65 * Math.min(1, speedFactor) : 0;
     this.meshParts.leftLeg.rotation.x = swing;
     this.meshParts.rightLeg.rotation.x = -swing;
 
-    // Melee cleave hits all enemies inside forward arc
+    if (this.meshParts.leftArm) {
+      this.meshParts.leftArm.rotation.x = -swing * 0.72;
+    }
+    if (this.meshParts.cape) {
+      const targetCape = speedFactor > 0.05
+        ? 0.34 + Math.abs(Math.sin(this.animTime * 0.9)) * 0.22
+        : 0.06 + Math.sin(this.animTime * 1.1) * 0.04;
+      this.meshParts.cape.rotation.x = THREE.MathUtils.lerp(this.meshParts.cape.rotation.x, targetCape, Math.min(1, dt * 10));
+    }
+
+    // Subtle idle breathing bob, running stride bounce, or dodge-roll lift
+    if (this.isDead) {
+      this.meshParts.rig.position.y = 0.35;
+    } else if (this.dodgeTimer > 0) {
+      this.meshParts.rig.position.y = rollArcY;
+    } else {
+      this.meshParts.rig.position.y = speedFactor > 0.05
+        ? Math.abs(Math.sin(this.animTime)) * 0.09
+        : Math.sin(this.animTime * 1.1) * 0.025;
+    }
+
+    // Footstep dust when running outside the paved sanctuary
+    if (speedFactor > 0.35 && this.dodgeTimer <= 0 && !this.terrain.isInSafeZone(this.position)) {
+      this.stepDustTimer -= dt;
+      if (this.stepDustTimer <= 0) {
+        this.stepDustTimer = 0.24;
+        this.vfx?.spawnDust(this.position, 2, 0x878d7d);
+      }
+    }
+
+    // Melee cleave hits all enemies inside forward arc (plus point-blank overlap)
     if (this.attackTimer > 0) {
       this.attackTimer = Math.max(0, this.attackTimer - dt);
       const t = 1 - this.attackTimer / 0.24;
       const dirSign = this.comboStep === 1 ? 1 : -1;
       this.meshParts.weaponPivot.rotation.y = dirSign * (-1.3 + t * 2.6);
-      this.meshParts.slashArc.material.opacity = Math.sin(t * Math.PI) * 0.65;
+      this.meshParts.slashArc.material.opacity = Math.sin(t * Math.PI) * 0.78;
       this.meshParts.slashArc.rotation.z = dirSign * (t - 0.5);
 
       if (t > 0.25) {
@@ -425,10 +504,12 @@ export class Player {
           const toEnemy = enemy.position.clone().sub(this.position).setY(0);
           const dist = toEnemy.length();
           const hitReach = 3.2 + (enemy.radius || 0.7);
-          if (dist < hitReach && toEnemy.normalize().dot(forward) > 0.1) {
+          if (dist < hitReach && (dist < 1.25 || toEnemy.normalize().dot(forward) > 0.1)) {
             const base = this.comboStep === 2 ? this.stats.atk * 1.35 : this.stats.atk;
             const { total, isCrit } = this._rollDamage(base);
             enemy.takeDamage(total, this.position, 1.15, isCrit);
+            const hitPos = enemy.position.clone().add(new THREE.Vector3(0, 1.25 * (enemy.meshParts?.scale || 1), 0));
+            this.vfx?.spawnHitSparks(hitPos, isCrit ? 0xffa64d : this.stats.bladeColor, isCrit);
             this.sound.playHit(isCrit);
             this.hitEnemyIds.add(enemy.id);
           }
@@ -439,12 +520,13 @@ export class Player {
       this.meshParts.slashArc.material.opacity = 0;
     }
 
-    // Update ranged plasma bolts
+    // Update ranged plasma bolts (with enemy AND wall/obstacle collision)
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i];
       b.life -= dt;
       b.mesh.position.addScaledVector(b.dir, 26 * dt);
       b.mesh.position.y = this.terrain.getHeight(b.mesh.position.x, b.mesh.position.z) + 1.25;
+      this.vfx?.spawnBoltTrail(b.mesh.position, 0x7effe0);
 
       let hit = false;
       for (const enemy of enemies) {
@@ -455,10 +537,16 @@ export class Player {
         if (dx * dx + dz * dz < rad * rad) {
           const { total, isCrit } = this._rollDamage(this.stats.rangedAtk);
           enemy.takeDamage(total, this.position, 0.55, isCrit);
+          this.vfx?.spawnHitSparks(b.mesh.position, isCrit ? 0xffa64d : 0x7effe0, isCrit);
           this.sound.playHit(isCrit);
           hit = true;
           break;
         }
+      }
+
+      if (!hit && this.terrain.isPointBlocked?.(b.mesh.position.x, b.mesh.position.z, 0.22)) {
+        this.vfx?.spawnHitSparks(b.mesh.position, 0x7effe0, false);
+        hit = true;
       }
 
       if (hit || b.life <= 0) {
@@ -482,6 +570,7 @@ export class Player {
           if (enemy.position.distanceTo(this.position) <= 6.8 + (enemy.radius || 0.7)) {
             const { total, isCrit } = this._rollDamage(this.stats.atk * 1.9);
             enemy.takeDamage(total, this.position, 2.2, isCrit);
+            this.vfx?.spawnHitSparks(enemy.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x9cff57, true);
             this.sound.playHit(true);
           }
         }
@@ -531,7 +620,7 @@ export class Player {
       }
     }
 
-    // Smooth third-person orbit camera
+    // Smooth third-person orbit camera + impact camera shake
     const horiz = Math.cos(this.camPitch) * this.camDistance;
     const vert = Math.sin(this.camPitch) * this.camDistance;
     const desiredCamPos = new THREE.Vector3(
@@ -543,6 +632,9 @@ export class Player {
     desiredCamPos.y = Math.max(desiredCamPos.y, groundCam);
 
     this.camera.position.lerp(desiredCamPos, Math.min(1, dt * 12));
+    if (this.vfx) {
+      this.camera.position.add(this.vfx.getShakeOffset());
+    }
     this.camera.lookAt(this.position.x, this.position.y + 1.5, this.position.z);
 
     return { inSafe, radRate: effectiveRadRate };

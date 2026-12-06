@@ -108,7 +108,11 @@ export class Hud {
     const glowAlpha = zoneInfo?.safe
       ? 0
       : Math.min(0.42, (player.radiation / 100) * 0.34 + (radRate > 0 ? 0.12 : 0));
-    this.radVignette.style.boxShadow = `inset 0 0 95px rgba(120, 255, 70, ${glowAlpha.toFixed(2)})`;
+    const glowKey = glowAlpha.toFixed(2);
+    if (this._lastGlowKey !== glowKey) {
+      this._lastGlowKey = glowKey;
+      this.radVignette.style.boxShadow = `inset 0 0 95px rgba(120, 255, 70, ${glowKey})`;
+    }
   }
 
   updateQuestTracker(quests) {
@@ -183,10 +187,14 @@ export class Hud {
       const badge = npc.role === 'warden' && wardenMarker
         ? `<span class="npc-quest-mark">${wardenMarker}</span> `
         : '';
-      el.innerHTML = `${badge}<strong>${npc.name}</strong><div class="npc-sub">${npc.title}</div>`;
+      const html = `${badge}<strong>${npc.name}</strong><div class="npc-sub">${npc.title}</div>`;
+      if (el.dataset.html !== html) {
+        el.innerHTML = html;
+        el.dataset.html = html;
+      }
       el.style.display = 'block';
-      el.style.left = `${p.x}px`;
-      el.style.top = `${p.y}px`;
+      el.style.left = `${p.x.toFixed(1)}px`;
+      el.style.top = `${p.y.toFixed(1)}px`;
     }
   }
 
