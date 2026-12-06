@@ -1,4 +1,4 @@
-export class TouchControls {
+export class MobileControls {
   constructor(canvas, player, harvestSystem, sound) {
     this.canvas = canvas;
     this.player = player;
@@ -30,7 +30,6 @@ export class TouchControls {
     this.lastTouchTime = 0;
 
     this._applyEnabledState();
-    this._installMobileBrowserGuards();
     this._bindJoystick();
     this._bindActionButtons();
     this._bindCameraTouch();
@@ -38,33 +37,14 @@ export class TouchControls {
   }
 
   _isRecentTouch() {
-    return Date.now() - this.lastTouchTime < 550;
+    return Date.now() - this.lastTouchTime < 600;
   }
 
   _applyEnabledState() {
     document.body.classList.toggle('touch-active', this.enabled);
     if (this.btnToggle) {
-      this.btnToggle.textContent = this.enabled ? 'TOUCH: ON' : 'TOUCH: OFF';
+      this.btnToggle.textContent = this.enabled ? 'TOUCH: ON · v1.2' : 'TOUCH: OFF · v1.2';
     }
-  }
-
-  _installMobileBrowserGuards() {
-    const prevent = (e) => e.preventDefault();
-
-    // Prevent iOS Safari/Chrome double-tap zoom, long-press selection callouts, and pinch page zoom
-    document.addEventListener('touchstart', (e) => {
-      this.lastTouchTime = Date.now();
-      this.sound?.unlock();
-      e.preventDefault();
-    }, { passive: false });
-
-    document.addEventListener('gesturestart', prevent, { passive: false });
-    document.addEventListener('gesturechange', prevent, { passive: false });
-    document.addEventListener('gestureend', prevent, { passive: false });
-    document.addEventListener('contextmenu', prevent);
-    document.addEventListener('selectstart', prevent);
-    document.addEventListener('dragstart', prevent);
-    document.addEventListener('dblclick', prevent, { passive: false });
   }
 
   _resetJoystick() {
@@ -166,7 +146,6 @@ export class TouchControls {
       this._updateJoystickFromClient(t.clientX, t.clientY);
     }, { passive: false });
 
-    // Desktop mouse fallback when Touch UI is toggled on manually
     this.joyBase.addEventListener('mousedown', (e) => {
       if (this._isRecentTouch() || e.button !== 0) return;
       e.preventDefault();
@@ -206,6 +185,7 @@ export class TouchControls {
       el.classList.add('pressed');
       onPress();
     });
+
     const releaseMouse = () => {
       if (!this._isRecentTouch()) el.classList.remove('pressed');
     };
@@ -245,12 +225,12 @@ export class TouchControls {
         this.btnHarvest.classList.add('pressed');
         this.harvestSystem.touchHolding = true;
       });
-      const stopMouseHarvest = () => {
+
+      window.addEventListener('mouseup', () => {
         if (!this._isRecentTouch() && this.harvestTouchId === null) {
           this._releaseHarvest();
         }
-      };
-      window.addEventListener('mouseup', stopMouseHarvest);
+      });
     }
 
     if (this.btnRespawn) {

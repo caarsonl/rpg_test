@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta id="vp-meta" name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Ashline: Isotope Basin — Phase 1</title>
   <script type="importmap">
     {
@@ -20,7 +20,6 @@
       -webkit-user-select: none;
       -webkit-touch-callout: none;
       -webkit-tap-highlight-color: transparent;
-      touch-action: none;
     }
     html, body {
       position: fixed;
@@ -29,17 +28,16 @@
       height: 100%;
       overflow: hidden;
       overscroll-behavior: none;
-      touch-action: none;
+      touch-action: manipulation;
       background: #0d1210;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       color: #e6efe9;
       -webkit-text-size-adjust: 100%;
     }
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-    button { -webkit-appearance: none; appearance: none; }
     .touch-btn span { pointer-events: none; }
 
-    #hud { position: fixed; inset: 0; pointer-events: none; }
+    #hud { position: fixed; inset: 0; pointer-events: none; touch-action: none; }
 
     .panel {
       position: absolute;
@@ -49,6 +47,7 @@
       padding: 10px 14px;
       backdrop-filter: blur(4px);
       -webkit-backdrop-filter: blur(4px);
+      touch-action: none;
     }
 
     #vitals { bottom: calc(20px + env(safe-area-inset-bottom)); left: calc(20px + env(safe-area-inset-left)); width: 270px; }
@@ -132,6 +131,7 @@
       position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
       flex-direction: column; gap: 12px; background: rgba(15, 5, 5, 0.7);
       pointer-events: auto;
+      touch-action: none;
     }
     #death-banner h1 { font-size: 30px; color: #ff6b6b; letter-spacing: 0.14em; text-align: center; }
     #death-banner p { font-size: 13px; color: #ddd; }
@@ -155,6 +155,7 @@
       inset: 0;
       pointer-events: none;
       display: none;
+      touch-action: none;
     }
     body.touch-active #touch-controls { display: block; }
     body.touch-active #controls { display: none; }
@@ -206,6 +207,7 @@
       width: 176px;
       height: 176px;
       pointer-events: none;
+      touch-action: none;
     }
     .touch-btn {
       position: absolute;
@@ -244,11 +246,41 @@
       #action-pad { right: calc(14px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); transform: scale(0.9); transform-origin: bottom right; }
     }
   </style>
+  <script>
+    // Synchronous iOS/iPadOS anti-zoom, anti-callout, and viewport auto-recovery guards
+    (function () {
+      var prevent = function (e) { e.preventDefault(); };
+      ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach(function (ev) {
+        document.addEventListener(ev, prevent, { passive: false, capture: true });
+      });
+      ['contextmenu', 'selectstart', 'dragstart'].forEach(function (ev) {
+        document.addEventListener(ev, prevent, true);
+      });
+
+      var vp = document.getElementById('vp-meta');
+      var lockContent = 'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
+      function resetViewportScale() {
+        window.scrollTo(0, 0);
+        if (window.visualViewport && window.visualViewport.scale > 1.01 && vp) {
+          vp.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0001, user-scalable=no, viewport-fit=cover');
+          requestAnimationFrame(function () {
+            vp.setAttribute('content', lockContent);
+            window.scrollTo(0, 0);
+          });
+        }
+      }
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', resetViewportScale);
+        window.visualViewport.addEventListener('scroll', resetViewportScale);
+      }
+      window.addEventListener('load', resetViewportScale);
+    })();
+  </script>
 </head>
 <body>
   <div id="rad-vignette"></div>
   <div id="hud">
-    <button id="touch-toggle" type="button">TOUCH: OFF</button>
+    <div id="touch-toggle" role="button">TOUCH: OFF · v1.2</div>
 
     <div id="controls" class="panel">
       <strong>Click canvas</strong> to lock camera (or hold <strong>RMB</strong>)<br />
@@ -293,17 +325,17 @@
     <div id="touch-controls">
       <div id="joy-base"><div id="joy-knob"></div></div>
       <div id="action-pad">
-        <button id="btn-harvest" class="touch-btn cooldown" type="button"><span>HOLD<br />HARVEST</span></button>
-        <button id="btn-surge" class="touch-btn cooldown" type="button"><span>SURGE</span></button>
-        <button id="btn-dodge" class="touch-btn" type="button"><span>DODGE</span></button>
-        <button id="btn-attack" class="touch-btn" type="button"><span>ATK</span></button>
+        <div id="btn-harvest" class="touch-btn cooldown" role="button"><span>HOLD<br />HARVEST</span></div>
+        <div id="btn-surge" class="touch-btn cooldown" role="button"><span>SURGE</span></div>
+        <div id="btn-dodge" class="touch-btn" role="button"><span>DODGE</span></div>
+        <div id="btn-attack" class="touch-btn" role="button"><span>ATK</span></div>
       </div>
     </div>
 
     <div id="death-banner">
       <h1>VITAL SIGNS LOST</h1>
       <p>Press <strong>R</strong> or tap below to redeploy at Basin Camp</p>
-      <button id="respawn-btn" type="button">REDEPLOY AT CAMP</button>
+      <div id="respawn-btn" role="button">REDEPLOY AT CAMP</div>
     </div>
   </div>
   <script type="module" src="./src/main.js"></script>

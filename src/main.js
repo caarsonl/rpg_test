@@ -5,7 +5,7 @@ import { MutantEnemy } from './entities/MutantEnemy.js';
 import { HarvestSystem } from './systems/HarvestSystem.js';
 import { SoundSynth } from './systems/SoundSynth.js';
 import { Hud } from './ui/Hud.js';
-import { TouchControls } from './ui/TouchControls.js';
+import { MobileControls } from './ui/MobileControls.js';
 
 const isMobile =
   window.matchMedia('(pointer: coarse)').matches ||
@@ -47,8 +47,8 @@ const hud = new Hud(camera);
 const terrain = new Terrain(scene);
 const harvestSystem = new HarvestSystem(scene, terrain, sound, hud);
 const player = new Player(scene, camera, terrain, sound, hud);
-const touchControls = new TouchControls(renderer.domElement, player, harvestSystem, sound);
-player.setTouchMoveSource(touchControls.move);
+const mobileControls = new MobileControls(renderer.domElement, player, harvestSystem, sound);
+player.setTouchMoveSource(mobileControls.move);
 
 const stalker = new MutantEnemy(scene, terrain, sound, hud, (deathPos) => {
   harvestSystem.spawnNode('carcass', deathPos);
@@ -62,6 +62,7 @@ function handleResize() {
   renderer.setSize(w, h);
 }
 window.addEventListener('resize', handleResize);
+window.visualViewport?.addEventListener('resize', handleResize);
 window.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
 
 const clock = new THREE.Clock();
@@ -75,7 +76,7 @@ function animate() {
   const radRate = player.update(dt, stalker);
   stalker.update(dt, player, harvestSystem);
   harvestSystem.update(dt, elapsed, player);
-  touchControls.update(player, harvestSystem);
+  mobileControls.update(player, harvestSystem);
 
   hud.updateVitals(player, radRate);
   hud.updateEnemyBar(stalker);
