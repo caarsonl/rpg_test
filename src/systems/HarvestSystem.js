@@ -36,14 +36,25 @@ export class HarvestSystem {
 
   _spawnInitialWorldNodes() {
     const mossSpots = [
-      [23, 8], [29, 17], [17, 24], [-22, 16], [-32, 4], [10, -25], [-16, -24],
+      // Near Sanctuary & Fallout Outskirts
+      [34, 14], [48, 28], [62, 46], [78, 34], [54, 62], [32, -26],
+      // Sunken Highway & Ash Wastes
+      [-46, 18], [-72, 32], [-94, 52], [-18, 92], [28, 118], [4, 158],
+      // Toxic Mire & Bunker 09 perimeter
+      [-78, -68], [-102, -84], [-118, -102], [-34, -118],
     ];
     for (const [x, z] of mossSpots) {
       this.spawnNode('moss', new THREE.Vector3(x, 0, z));
     }
 
     const quartzSpots = [
-      [31, -21], [41, -29], [34, -33], [-31, -26], [-38, -33], [11, -50], [-11, -52],
+      // Isotope Crater
+      [88, -52], [102, -62], [116, -74], [96, -84], [122, -56],
+      // Toxic Mire & Ruins
+      [-92, -88], [-116, -98], [-114, 14],
+      // Meltdown Reactor & Caldera
+      [126, -142], [142, -148], [156, -168], [134, -176],
+      [-14, -182], [14, -184], [26, 142], [-22, 148],
     ];
     for (const [x, z] of quartzSpots) {
       this.spawnNode('quartz', new THREE.Vector3(x, 0, z));

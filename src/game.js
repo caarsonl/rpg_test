@@ -1,17 +1,23 @@
 import * as THREE from 'three';
+import { WAYPOINTS } from './data/GameData.js';
 import { SkyBackdrop } from './world/SkyBackdrop.js';
 import { Terrain } from './world/Terrain.js';
+import { InteractiveProps } from './world/InteractiveProps.js';
 import { Player } from './entities/Player.js';
+import { CompanionDrone } from './entities/CompanionDrone.js';
 import { EnemyManager } from './entities/EnemyManager.js';
 import { NpcManager } from './entities/NpcManager.js';
 import { InventorySystem } from './systems/InventorySystem.js';
+import { ProgressionSystem } from './systems/ProgressionSystem.js';
 import { QuestSystem } from './systems/QuestSystem.js';
 import { HarvestSystem } from './systems/HarvestSystem.js';
+import { WorldEventSystem } from './systems/WorldEventSystem.js';
 import { SaveSystem } from './systems/SaveSystem.js';
 import { SoundSynth } from './systems/SoundSynth.js';
 import { Hud } from './ui/Hud.js';
 import { Minimap } from './ui/Minimap.js';
 import { ModalUi } from './ui/ModalUi.js';
+import { WorldMapUi } from './ui/WorldMapUi.js';
 import { MobileControls } from './ui/MobileControls.js';
 import { setTextureAnisotropy } from './graphics/PbrTextures.js';
 import { PostProcessor } from './graphics/PostProcessor.js';
@@ -24,10 +30,10 @@ const isMobile =
   navigator.maxTouchPoints > 0;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x182629);
-scene.fog = new THREE.FogExp2(0x283a3b, 0.0076);
+scene.background = new THREE.Color(0x1b2219);
+scene.fog = new THREE.FogExp2(0x363e28, 0.0054);
 
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 340);
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 520);
 
 const renderer = new THREE.WebGLRenderer({ antialias: !isMobile, powerPreference: 'high-performance' });
 const gl = renderer.getContext();
@@ -46,25 +52,23 @@ renderer.shadowMap.type = isSoftwareGpu ? THREE.PCFShadowMap : THREE.PCFSoftShad
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.appendChild(renderer.domElement);
 
-// Persistent Graphics Settings (auto-detects optimal preset per device, saved in localStorage)
+// Persistent Graphics Settings
 const graphicsSettings = new GraphicsSettings({ isMobile, isSoftwareGpu });
-
-// Custom HDR Bloom + ACES Filmic + Vignette + Dither post-processing pipeline
 const postProcessor = new PostProcessor(renderer, isMobile || isSoftwareGpu, Boolean(graphicsSettings.state.bloom));
 
-// Balanced 3-point twilight wasteland lighting (hemisphere + warm sun + cool cyan rim fill)
-const hemiLight = new THREE.HemisphereLight(0xb8eef2, 0x5c5142, isSoftwareGpu ? 1.62 : 1.18);
+// Fallout twilight lighting (sickly amber-lime sun + toxic-emerald rim fill)
+const hemiLight = new THREE.HemisphereLight(0xd2e6b0, 0x56523b, isSoftwareGpu ? 1.6 : 1.16);
 scene.add(hemiLight);
 
-const sunOffset = new THREE.Vector3(54, 42, -78);
-const sunLight = new THREE.DirectionalLight(0xffcf94, 2.05);
+const sunOffset = new THREE.Vector3(58, 46, -82);
+const sunLight = new THREE.DirectionalLight(0xffe094, 2.05);
 sunLight.position.copy(sunOffset);
 sunLight.castShadow = true;
 const initialShadowSize = isSoftwareGpu ? 512 : isMobile ? 1024 : 2048;
 sunLight.shadow.mapSize.set(initialShadowSize, initialShadowSize);
 sunLight.shadow.camera.near = 6;
-sunLight.shadow.camera.far = 185;
-const shadowExtent = 44;
+sunLight.shadow.camera.far = 200;
+const shadowExtent = 48;
 sunLight.shadow.camera.left = -shadowExtent;
 sunLight.shadow.camera.right = shadowExtent;
 sunLight.shadow.camera.top = shadowExtent;
@@ -74,11 +78,10 @@ sunLight.shadow.normalBias = 0.045;
 scene.add(sunLight);
 scene.add(sunLight.target);
 
-// Cool twilight cyan rim/fill light opposite the sun (toggled by GraphicsSettings)
-const rimLight = new THREE.DirectionalLight(0x72dceb, 0.74);
-rimLight.position.set(-48, 28, 64);
+const rimLight = new THREE.DirectionalLight(0x88f062, 0.72);
+rimLight.position.set(-52, 30, 68);
 
-// Core MMORPG systems + VFX engine
+// Core v3.0 Single-Player MMORPG Systems
 const sound = new SoundSynth();
 const hud = new Hud(camera);
 const minimap = new Minimap('minimap-canvas');
@@ -86,15 +89,27 @@ const vfx = new VfxSystem(scene);
 const skyBackdrop = new SkyBackdrop(scene);
 const terrain = new Terrain(scene);
 const inventory = new InventorySystem();
-const player = new Player(scene, camera, terrain, sound, hud, inventory, vfx);
-const quests = new QuestSystem(inventory, player, sound, hud);
-const saveSystem = new SaveSystem(player, inventory, quests);
+const progression = new ProgressionSystem(inventory, sound, hud);
+const player = new Player(scene, camera, terrain, sound, hud, inventory, vfx, progression);
+const quests = new QuestSystem(inventory, player, sound, hud, progression);
+progression.attach(player, quests);
+
+const interactiveProps = new InteractiveProps(scene, terrain, sound, hud, inventory, progression, vfx);
+player.interactiveProps = interactiveProps;
+
+const companionDrone = new CompanionDrone(scene, terrain, sound, vfx);
 const harvestSystem = new HarvestSystem(scene, terrain, sound, hud, inventory, quests, vfx);
 const npcManager = new NpcManager(scene, terrain);
-const enemyManager = new EnemyManager(scene, terrain, sound, hud, player, harvestSystem, quests, vfx);
-const modalUi = new ModalUi(player, inventory, quests, saveSystem, sound, hud, graphicsSettings);
+const enemyManager = new EnemyManager(scene, terrain, sound, hud, player, harvestSystem, quests, vfx, progression, interactiveProps);
+const worldEvents = new WorldEventSystem(scene, terrain, enemyManager, interactiveProps, progression, sound, hud, skyBackdrop);
+player.worldEvents = worldEvents;
 
-// Bind live graphics targets & apply saved/auto-detected preset immediately
+const saveSystem = new SaveSystem(player, inventory, quests, progression);
+const modalUi = new ModalUi(player, inventory, quests, saveSystem, sound, hud, graphicsSettings, progression);
+const worldMapUi = new WorldMapUi(player, terrain, progression, enemyManager, interactiveProps, worldEvents, modalUi);
+modalUi.worldMapUi = worldMapUi;
+
+// Apply Graphics Settings to all live targets
 graphicsSettings.attachTargets({
   renderer,
   scene,
@@ -108,67 +123,95 @@ graphicsSettings.attachTargets({
   vfx,
 });
 
-// Dynamic zone atmosphere presets (IDs match ZONES in GameData.js)
+// Radioactive Biome Atmosphere Presets (fog + sky tint + rim light)
 const ZONE_ATMOSPHERE = {
   sanctuary: {
-    fogColor: new THREE.Color(0x273b3d),
-    fogDensity: 0.0066,
-    skyTint: new THREE.Color(0xffffff),
+    fogColor: new THREE.Color(0x273a37),
+    fogDensity: 0.0046,
+    skyTint: new THREE.Color(0xf2fff8),
     rim: new THREE.Color(0x76e6ef),
   },
-  crater: {
-    fogColor: new THREE.Color(0x263e28),
-    fogDensity: 0.0102,
-    skyTint: new THREE.Color(0xc8f0c2),
-    rim: new THREE.Color(0x7eff6e),
-  },
-  mire: {
-    fogColor: new THREE.Color(0x243b2a),
-    fogDensity: 0.0098,
-    skyTint: new THREE.Color(0xc2ebd0),
-    rim: new THREE.Color(0x76f57e),
-  },
-  ruins: {
-    fogColor: new THREE.Color(0x36342f),
-    fogDensity: 0.0084,
-    skyTint: new THREE.Color(0xf2e3d0),
-    rim: new THREE.Color(0x88b4cc),
+  bunker_09: {
+    fogColor: new THREE.Color(0x263836),
+    fogDensity: 0.0048,
+    skyTint: new THREE.Color(0xeefcf5),
+    rim: new THREE.Color(0x76e6ef),
   },
   ashwood: {
-    fogColor: new THREE.Color(0x303b34),
+    fogColor: new THREE.Color(0x3a4028),
+    fogDensity: 0.0056,
+    skyTint: new THREE.Color(0xedf0c8),
+    rim: new THREE.Color(0xb2e868),
+  },
+  ruins: {
+    fogColor: new THREE.Color(0x3d3a2c),
+    fogDensity: 0.0062,
+    skyTint: new THREE.Color(0xf0e0bc),
+    rim: new THREE.Color(0xd9b86c),
+  },
+  ash_wastes: {
+    fogColor: new THREE.Color(0x473b26),
+    fogDensity: 0.0060,
+    skyTint: new THREE.Color(0xf5d6a0),
+    rim: new THREE.Color(0xf0aa52),
+  },
+  crater: {
+    fogColor: new THREE.Color(0x2c4520),
     fogDensity: 0.0074,
-    skyTint: new THREE.Color(0xeef5e8),
-    rim: new THREE.Color(0x8be2b8),
+    skyTint: new THREE.Color(0xcff5a8),
+    rim: new THREE.Color(0x8eff4a),
+  },
+  mire: {
+    fogColor: new THREE.Color(0x264225),
+    fogDensity: 0.0078,
+    skyTint: new THREE.Color(0xc2f2b4),
+    rim: new THREE.Color(0x78f56c),
+  },
+  meltdown: {
+    fogColor: new THREE.Color(0x364a1c),
+    fogDensity: 0.0082,
+    skyTint: new THREE.Color(0xddff8c),
+    rim: new THREE.Color(0xc8ff38),
   },
   boss_lair: {
-    fogColor: new THREE.Color(0x2b223a),
-    fogDensity: 0.0094,
+    fogColor: new THREE.Color(0x31233e),
+    fogDensity: 0.0072,
     skyTint: new THREE.Color(0xdcc2f5),
     rim: new THREE.Color(0xc578ff),
   },
   wasteland: {
-    fogColor: new THREE.Color(0x2b3a3a),
-    fogDensity: 0.0076,
-    skyTint: new THREE.Color(0xf5f5f0),
-    rim: new THREE.Color(0x72dceb),
+    fogColor: new THREE.Color(0x394029),
+    fogDensity: 0.0056,
+    skyTint: new THREE.Color(0xeef0c8),
+    rim: new THREE.Color(0x9ee65a),
   },
 };
+const STORM_FOG_COLOR = new THREE.Color(0x465a1e);
+const STORM_SKY_TINT = new THREE.Color(0xd8ff78);
 
-// Load existing save if present
+// Load existing save (auto-migrates v2 saves seamlessly!)
 const hadSave = saveSystem.load();
+terrain.syncWaypoints(progression.discoveredWaypoints);
 hud.updateQuestTracker(quests);
 quests.onChange(() => hud.updateQuestTracker(quests));
+progression.onChange(() => terrain.syncWaypoints(progression.discoveredWaypoints));
 
-function interactNearestNpc() {
-  if (npcManager.nearestNpc && !player.isDead && !modalUi.isOpen) {
+function interactNearest() {
+  if (player.isDead || modalUi.isOpen || worldMapUi.isOpen) return false;
+  if (npcManager.nearestNpc) {
     modalUi.openNpc(npcManager.nearestNpc);
+    return true;
+  }
+  if (interactiveProps.nearestChest) {
+    interactiveProps.tryInteractNearestChest(player);
+    saveSystem.save();
     return true;
   }
   return false;
 }
 
 player.onActionKey = (action) => {
-  if (action === 'interact') interactNearestNpc();
+  if (action === 'interact') interactNearest();
 };
 
 const mobileControls = new MobileControls(
@@ -176,7 +219,7 @@ const mobileControls = new MobileControls(
   player,
   harvestSystem,
   sound,
-  interactNearestNpc,
+  interactNearest,
 );
 player.setTouchMoveSource(mobileControls.move);
 
@@ -212,7 +255,7 @@ function bindUiTap(el, handler) {
   });
 }
 
-// Graphics settings HUD pill & button sync
+// Graphics settings pill sync
 const gfxToggleBtn = document.getElementById('gfx-toggle');
 function syncGfxLabel() {
   if (gfxToggleBtn) {
@@ -223,28 +266,45 @@ syncGfxLabel();
 graphicsSettings.onChange(syncGfxLabel);
 bindUiTap(gfxToggleBtn, () => modalUi.open('graphics'));
 
-// Wire top HUD menu & quick-action bar buttons (works on both desktop & touch)
-bindUiTap(document.getElementById('hud-btn-bag'), () => modalUi.open('bag'));
-bindUiTap(document.getElementById('hud-btn-quest'), () => modalUi.open('quests'));
-bindUiTap(document.getElementById('hud-btn-craft'), () => modalUi.open('craft'));
-bindUiTap(document.getElementById('hud-btn-home'), () => player.recallToLobby());
-bindUiTap(document.getElementById('hud-btn-gfx'), () => modalUi.open('graphics'));
-bindUiTap(document.getElementById('hud-btn-save'), () => modalUi.open('save'));
+// Top-right compact utility pills & minimap tap -> Full World Map
+bindUiTap(document.getElementById('hud-btn-map'), () => worldMapUi.open());
+bindUiTap(document.getElementById('minimap-canvas'), () => worldMapUi.open());
+bindUiTap(document.getElementById('hud-btn-menu'), () => modalUi.open('bag'));
+bindUiTap(document.getElementById('hud-btn-skills'), () => modalUi.open('skills'));
 
+// Bottom-center MMORPG Action Bar
+bindUiTap(document.getElementById('slot-dash'), () => player.tryAbilityDash());
+bindUiTap(document.getElementById('slot-nova'), () => player.tryAbilityNova());
+bindUiTap(document.getElementById('slot-rail'), () => player.tryAbilityRailgun());
+bindUiTap(document.getElementById('slot-shield'), () => player.tryAbilityOverdrive());
 bindUiTap(document.getElementById('slot-suture'), () => player.useQuickItem('bio_suture'));
 bindUiTap(document.getElementById('slot-tonic'), () => player.useQuickItem('chelation_tonic'));
-bindUiTap(document.getElementById('slot-surge'), () => player.tryMutagenSurge());
-bindUiTap(document.getElementById('slot-bolt'), () => player.tryRangedAttack());
+bindUiTap(document.getElementById('slot-mount'), () => player.toggleMount());
+bindUiTap(document.getElementById('slot-home'), () => player.recallToLobby());
 
-// Welcome zone banner
+// Collapsible bottom-left Controls hint
+const ctrlToggle = document.getElementById('controls-toggle');
+const ctrlPanel = document.getElementById('controls-body');
+if (ctrlToggle && ctrlPanel) {
+  bindUiTap(ctrlToggle, () => {
+    const open = ctrlPanel.classList.toggle('open');
+    ctrlToggle.textContent = open ? '✕ HIDE KEYS' : '? CONTROLS';
+  });
+}
+
+// Welcome banner
 let lastZoneId = '';
 hud.showZoneBanner(
-  'AEGIS SANCTUARY',
-  hadSave ? 'Welcome back, Runner · Progress Loaded' : 'Safe Lobby · Talk to NPCs or venture beyond the gates',
+  'AEGIS SANCTUARY · v3.0',
+  saveSystem.migratedFromV2
+    ? 'v2 Save Migrated! Explore the 10× Radioactive Basin (Press M for Map, V for Hover-Skiff)'
+    : hadSave
+      ? 'Welcome back, Runner · Press M for World Map · V for Hover-Skiff · K for Skills'
+      : '10× Fallout Basin · 1–4 Skills · V Hover-Skiff · M World Map · K Class & Talents',
   '#68fff0',
 );
 
-// Periodic auto-save every 15s
+// Auto-save every 15s
 setInterval(() => {
   if (!player.isDead) saveSystem.save();
 }, 15000);
@@ -264,6 +324,8 @@ const clock = new THREE.Clock();
 const fpsEl = document.getElementById('fps-badge');
 let fpsFrames = 0;
 let fpsLastTime = performance.now();
+const tmpFogCol = new THREE.Color();
+const tmpSkyCol = new THREE.Color();
 
 function scheduleNextFrame() {
   if (isSoftwareGpu) {
@@ -281,11 +343,27 @@ function animate() {
   skyBackdrop.update(dt, player.position);
   terrain.update(dt, elapsed);
   vfx.update(dt);
+  progression.update(dt);
 
   const { radRate } = player.update(dt, enemyManager.enemies);
   enemyManager.update(dt, player, harvestSystem);
+  companionDrone.update(dt, elapsed, player, enemyManager.enemies);
+  interactiveProps.update(dt, elapsed, player, companionDrone.position);
+  worldEvents.update(dt, elapsed, player);
 
-  // Snap directional shadow camera around the player to keep shadows razor-sharp across the whole world
+  // Discover nearby Fast-Travel Waypoint Beacons automatically when exploring
+  if (!player.isDead) {
+    for (const wp of WAYPOINTS) {
+      if (!progression.isWaypointDiscovered(wp.id)) {
+        if (Math.hypot(player.position.x - wp.x, player.position.z - wp.z) < 11.5) {
+          progression.discoverWaypoint(wp.id);
+          saveSystem.save();
+        }
+      }
+    }
+  }
+
+  // Dynamic shadow camera snap around player
   if (sunLight.castShadow && sunLight.shadow.mapSize.x > 0) {
     const shadowTexelSize = (shadowExtent * 2) / sunLight.shadow.mapSize.x;
     const snapX = Math.round(player.position.x / shadowTexelSize) * shadowTexelSize;
@@ -295,40 +373,56 @@ function animate() {
   }
 
   const nearestNpc = npcManager.update(dt, elapsed, player.position);
-  if (nearestNpc && !modalUi.isOpen && !player.isDead) {
+  const nearestChest = interactiveProps.nearestChest;
+  const hasPromptOverride = Boolean(nearestNpc || nearestChest);
+  if (nearestNpc && !modalUi.isOpen && !worldMapUi.isOpen && !player.isDead) {
     hud.updateInteractPrompt({ type: 'npc', label: nearestNpc.name }, 0);
+  } else if (nearestChest && !modalUi.isOpen && !worldMapUi.isOpen && !player.isDead) {
+    hud.updateInteractPrompt({ type: 'chest', label: `Tier ${nearestChest.tier} Supply Cache` }, 0);
   }
-  harvestSystem.update(dt, elapsed, player, Boolean(nearestNpc));
-  mobileControls.update(player, harvestSystem, nearestNpc);
+  harvestSystem.update(dt, elapsed, player, hasPromptOverride);
+  mobileControls.update(player, harvestSystem, nearestNpc || nearestChest);
 
   const zone = terrain.getZoneAt(player.position);
   if (zone.id !== lastZoneId) {
     if (lastZoneId) {
-      const color = zone.safe ? '#68fff0' : zone.id === 'boss_lair' ? '#df87ff' : '#a8ff78';
-      hud.showZoneBanner(zone.name, zone.subtitle, color);
+      hud.showZoneBanner(zone.name, zone.subtitle, zone.color || '#c4e86b');
     }
     lastZoneId = zone.id;
   }
 
-  // Smoothly blend biome atmosphere (fog, sky tint, rim light)
+  // Blend radioactive biome atmosphere + Fallout Storm override
   const atmo = ZONE_ATMOSPHERE[zone.id] || ZONE_ATMOSPHERE.wasteland;
-  const atmoLerp = Math.min(1, dt * 1.6);
-  scene.fog.color.lerp(atmo.fogColor, atmoLerp);
-  scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, atmo.fogDensity, atmoLerp);
-  rimLight.color.lerp(atmo.rim, atmoLerp);
-  skyBackdrop.setAtmosphereTint(atmo.skyTint, atmoLerp);
+  const stormBlend = worldEvents.stormActive && !zone.safe ? 0.65 : 0;
+  tmpFogCol.copy(atmo.fogColor).lerp(STORM_FOG_COLOR, stormBlend);
+  tmpSkyCol.copy(atmo.skyTint).lerp(STORM_SKY_TINT, stormBlend);
+  const targetDensity = atmo.fogDensity + (stormBlend > 0 ? 0.0038 : 0);
 
-  hud.updateVitals(player, inventory, zone, radRate);
+  const atmoLerp = Math.min(1, dt * 1.5);
+  scene.fog.color.lerp(tmpFogCol, atmoLerp);
+  scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, targetDensity, atmoLerp);
+  rimLight.color.lerp(atmo.rim, atmoLerp);
+  skyBackdrop.setAtmosphereTint(tmpSkyCol, atmoLerp);
+
+  hud.updateVitals(player, inventory, zone, radRate, progression, worldEvents);
   hud.updateNpcLabels(npcManager.npcs, player.position, quests.getWardenMarker());
   hud.updateEnemyBar(enemyManager.getNearestVisibleEnemy(player.position));
   hud.updateBossBar(enemyManager.getActiveBoss(player.position));
   hud.updateTimers(dt);
 
-  minimap.render(player, terrain, npcManager.npcs, enemyManager.enemies, harvestSystem.nodes);
+  minimap.render(player, terrain, npcManager.npcs, enemyManager.enemies, harvestSystem.nodes, {
+    discoveredWaypoints: progression.discoveredWaypoints,
+    chests: interactiveProps.chests,
+    activeEvent: worldEvents.getActiveEventSummary(player.position),
+    stormActive: worldEvents.stormActive,
+  });
+
+  if (worldMapUi.isOpen) {
+    worldMapUi.render();
+  }
 
   postProcessor.render(scene, camera, elapsed);
 
-  // Rolling FPS counter when enabled in Graphics Settings
   if (graphicsSettings.state.showFps && fpsEl) {
     fpsFrames++;
     const now = performance.now();

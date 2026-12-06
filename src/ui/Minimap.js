@@ -1,11 +1,13 @@
+import { WAYPOINTS } from '../data/GameData.js';
+
 export class Minimap {
   constructor(canvasId) {
     this.canvas = document.getElementById(canvasId);
     this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
-    this.range = 58; // world units visible from center to edge
+    this.range = 105; // wider tactical range for the 10x open world
   }
 
-  render(player, terrain, npcs, enemies, nodes) {
+  render(player, terrain, npcs, enemies, nodes, opts = {}) {
     if (!this.ctx || !this.canvas) return;
     const ctx = this.ctx;
     const w = this.canvas.width;
@@ -18,13 +20,12 @@ export class Minimap {
     ctx.clearRect(0, 0, w, h);
     ctx.save();
 
-    // Clip to radar circle
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.clip();
 
-    // Base radar background
-    ctx.fillStyle = 'rgba(13, 21, 18, 0.88)';
+    // Base fallout radar background
+    ctx.fillStyle = opts.stormActive ? 'rgba(26, 36, 16, 0.92)' : 'rgba(13, 21, 18, 0.9)';
     ctx.fillRect(0, 0, w, h);
 
     const toMap = (wx, wz) => ({
@@ -33,36 +34,29 @@ export class Minimap {
     });
 
     // Subtle range rings
-    ctx.strokeStyle = 'rgba(130, 210, 170, 0.12)';
+    ctx.strokeStyle = 'rgba(155, 220, 145, 0.14)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(cx, cy, radius * 0.5, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Safe Lobby Sanctuary circle
-    const safeP = toMap(terrain.safeCenter.x, terrain.safeCenter.z);
-    ctx.fillStyle = 'rgba(72, 245, 224, 0.14)';
-    ctx.strokeStyle = 'rgba(104, 255, 240, 0.65)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(safeP.x, safeP.y, terrain.safeRadius * scale, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    // Both Safe Towns (Aegis Sanctuary & Bunker 09)
+    for (const sz of terrain.safeZones || []) {
+      const sp = toMap(sz.x, sz.z);
+      ctx.fillStyle = 'rgba(72, 245, 224, 0.16)';
+      ctx.strokeStyle = 'rgba(104, 255, 240, 0.72)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sz.radius * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
 
-    // Boss Arena circle (North)
-    const bossP = toMap(0, -60);
-    ctx.fillStyle = 'rgba(195, 95, 255, 0.14)';
-    ctx.strokeStyle = 'rgba(208, 108, 255, 0.55)';
-    ctx.beginPath();
-    ctx.arc(bossP.x, bossP.y, 18 * scale, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Radiation craters
+    // Radiation Hotspots
     for (const rz of terrain.radZones) {
       const rp = toMap(rz.x, rz.z);
-      ctx.fillStyle = 'rgba(120, 255, 70, 0.22)';
-      ctx.strokeStyle = 'rgba(155, 255, 80, 0.6)';
+      ctx.fillStyle = 'rgba(145, 255, 55, 0.22)';
+      ctx.strokeStyle = 'rgba(170, 255, 70, 0.55)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(rp.x, rp.y, rz.radius * scale, 0, Math.PI * 2);
@@ -70,38 +64,86 @@ export class Minimap {
       ctx.stroke();
     }
 
-    // Buildings & ruins
+    // Buildings & Cooling Towers
     for (const b of terrain.mapBuildings) {
       const bp = toMap(b.x, b.z);
-      const bw = Math.max(3, b.w * scale);
-      const bd = Math.max(3, b.d * scale);
+      if (Math.hypot(bp.x - cx, bp.y - cy) > radius + 12) continue;
+      const bw = Math.max(2.5, b.w * scale);
+      const bd = Math.max(2.5, b.d * scale);
       ctx.fillStyle = b.color || '#6d7570';
       ctx.fillRect(bp.x - bw / 2, bp.y - bd / 2, bw, bd);
+    }
+
+    // Fast-Travel Waypoints (cyan diamond if discovered, amber if undiscovered)
+    const discovered = opts.discoveredWaypoints;
+    for (const wp of WAYPOINTS) {
+      const p = toMap(wp.x, wp.z);
+      if (Math.hypot(p.x - cx, p.y - cy) > radius + 4) continue;
+      ctx.fillStyle = discovered?.has(wp.id) ? '#68fff0' : '#ffaa44';
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - 3.4);
+      ctx.lineTo(p.x + 3.4, p.y);
+      ctx.lineTo(p.x, p.y + 3.4);
+      ctx.lineTo(p.x - 3.4, p.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Supply Chests
+    for (const ch of opts.chests || []) {
+      if (ch.opened) continue;
+      const cp = toMap(ch.position.x, ch.position.z);
+      if (Math.hypot(cp.x - cx, cp.y - cy) > radius + 4) continue;
+      ctx.fillStyle = ch.tier >= 6 ? '#ffb84d' : '#7ef5ff';
+      ctx.fillRect(cp.x - 2, cp.y - 2, 4, 4);
     }
 
     // Harvest nodes
     for (const n of nodes) {
       if (n.depleted) continue;
       const np = toMap(n.position.x, n.position.z);
-      ctx.fillStyle = n.kind === 'quartz' ? '#70eeff' : n.kind === 'moss' ? '#6effa2' : '#d6ff59';
+      if (Math.hypot(np.x - cx, np.y - cy) > radius + 2) continue;
+      ctx.fillStyle = n.kind === 'quartz' ? '#70eeff' : '#6effa2';
       ctx.beginPath();
-      ctx.arc(np.x, np.y, n.oneShot ? 2.6 : 2.0, 0, Math.PI * 2);
+      ctx.arc(np.x, np.y, 1.8, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // NPCs (gold dots)
+    // NPCs
     for (const npc of npcs) {
       const p = toMap(npc.position.x, npc.position.z);
+      if (Math.hypot(p.x - cx, p.y - cy) > radius + 3) continue;
       ctx.fillStyle = '#ffe066';
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, 2.8, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Enemies (red dots) & World Boss (purple star/diamond)
+    // Active World Event pulsing beacon (clamped to radar edge if far away so you can navigate toward it!)
+    if (opts.activeEvent) {
+      const ep = toMap(opts.activeEvent.x, opts.activeEvent.z);
+      let ex = ep.x;
+      let ey = ep.y;
+      const distFromCenter = Math.hypot(ex - cx, ey - cy);
+      if (distFromCenter > radius - 6) {
+        const k = (radius - 6) / distFromCenter;
+        ex = cx + (ex - cx) * k;
+        ey = cy + (ey - cy) * k;
+      }
+      ctx.strokeStyle = '#ffd56e';
+      ctx.fillStyle = 'rgba(255, 200, 70, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Enemies & 4 World Bosses
     for (const e of enemies) {
       if (e.isDead) continue;
       const ep = toMap(e.position.x, e.position.z);
+      if (Math.hypot(ep.x - cx, ep.y - cy) > radius + 4) continue;
       if (e.isBoss) {
         ctx.fillStyle = '#e078ff';
         ctx.beginPath();
@@ -112,38 +154,35 @@ export class Minimap {
         ctx.closePath();
         ctx.fill();
       } else {
-        ctx.fillStyle = '#ff5959';
+        ctx.fillStyle = e.isEvent ? '#ffb84d' : '#ff5959';
         ctx.beginPath();
-        ctx.arc(ep.x, ep.y, 2.7, 0, Math.PI * 2);
+        ctx.arc(ep.x, ep.y, 2.4, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // Player directional triangle at center
+    // Player directional arrow
     ctx.save();
     ctx.translate(cx, cy);
-    // Player facingYaw=0 is +Z (down on map), PI is -Z (up/North)
     ctx.rotate(Math.PI - player.facingYaw);
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.moveTo(0, -5.5);
-    ctx.lineTo(4.2, 4.5);
-    ctx.lineTo(0, 2.2);
-    ctx.lineTo(-4.2, 4.5);
+    ctx.lineTo(4.0, 4.4);
+    ctx.lineTo(0, 2.0);
+    ctx.lineTo(-4.0, 4.4);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
 
-    // North indicator
-    ctx.fillStyle = 'rgba(200, 235, 220, 0.8)';
+    ctx.fillStyle = 'rgba(205, 240, 200, 0.85)';
     ctx.font = 'bold 9px ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.fillText('N', cx, 11);
 
     ctx.restore();
 
-    // Outer border ring
-    ctx.strokeStyle = 'rgba(130, 230, 175, 0.5)';
+    ctx.strokeStyle = opts.stormActive ? 'rgba(184, 255, 61, 0.85)' : 'rgba(130, 230, 175, 0.52)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);

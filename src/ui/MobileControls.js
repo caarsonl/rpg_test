@@ -15,6 +15,7 @@ export class MobileControls {
     this.joyBase = document.getElementById('joy-base');
     this.joyKnob = document.getElementById('joy-knob');
     this.btnAttack = document.getElementById('btn-attack');
+    this.btnDash = document.getElementById('btn-dash');
     this.btnBolt = document.getElementById('btn-bolt');
     this.btnDodge = document.getElementById('btn-dodge');
     this.btnSurge = document.getElementById('btn-surge');
@@ -77,6 +78,7 @@ export class MobileControls {
     }
     this.buttonTouches.clear();
     this.btnAttack?.classList.remove('pressed');
+    this.btnDash?.classList.remove('pressed');
     this.btnBolt?.classList.remove('pressed');
     this.btnDodge?.classList.remove('pressed');
     this.btnSurge?.classList.remove('pressed');
@@ -205,8 +207,12 @@ export class MobileControls {
       if (!this.player.isDead) this.player.tryAttack();
     });
 
+    this._bindTapButton(this.btnDash, () => {
+      if (!this.player.isDead) this.player.tryAbilityDash();
+    });
+
     this._bindTapButton(this.btnBolt, () => {
-      if (!this.player.isDead) this.player.tryRangedAttack();
+      if (!this.player.isDead) this.player.tryAbilityRailgun();
     });
 
     this._bindTapButton(this.btnDodge, () => {
@@ -214,7 +220,7 @@ export class MobileControls {
     });
 
     this._bindTapButton(this.btnSurge, () => {
-      if (!this.player.isDead) this.player.tryMutagenSurge();
+      if (!this.player.isDead) this.player.tryAbilityNova();
     });
 
     if (this.btnHarvest) {

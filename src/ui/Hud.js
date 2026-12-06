@@ -4,24 +4,38 @@ export class Hud {
   constructor(camera) {
     this.camera = camera;
 
-    this.levelBadge = document.getElementById('level-badge');
-    this.zoneBadge = document.getElementById('zone-badge');
-    this.shardsText = document.getElementById('shards-text');
     this.hpFill = document.getElementById('hp-fill');
     this.hpText = document.getElementById('hp-text');
     this.radFill = document.getElementById('rad-fill');
     this.radText = document.getElementById('rad-text');
     this.radStatus = document.getElementById('rad-status');
+    this.radVignette = document.getElementById('rad-vignette');
+    this.geigerLed = document.getElementById('geiger-led');
+
+    this.levelBadge = document.getElementById('level-badge');
+    this.classBadge = document.getElementById('class-badge');
+    this.zoneBadge = document.getElementById('zone-badge');
+    this.shardsText = document.getElementById('shards-text');
     this.xpFill = document.getElementById('xp-fill');
     this.xpText = document.getElementById('xp-text');
-    this.radVignette = document.getElementById('rad-vignette');
+    this.comboPill = document.getElementById('combo-pill');
+    this.stormPill = document.getElementById('storm-pill');
+    this.eventPill = document.getElementById('event-pill');
+
+    this.questTracker = document.getElementById('quest-tracker');
+    this.questTrackerBody = document.getElementById('quest-tracker-body');
+    this.questToggleBtn = document.getElementById('quest-collapse-btn');
+    this.questCollapsed = window.innerWidth <= 820;
 
     this.interactBox = document.getElementById('interact-box');
     this.interactLabel = document.getElementById('interact-label');
-    this.harvestTrack = document.getElementById('harvest-track');
     this.harvestFill = document.getElementById('harvest-fill');
+    this.harvestTrack = document.getElementById('harvest-track');
 
-    this.questTracker = document.getElementById('quest-tracker');
+    this.enemyBar = document.getElementById('enemy-bar');
+    this.enemyName = document.getElementById('enemy-name');
+    this.enemyFill = document.getElementById('enemy-fill');
+
     this.bossBar = document.getElementById('boss-bar');
     this.bossName = document.getElementById('boss-name');
     this.bossFill = document.getElementById('boss-fill');
@@ -31,188 +45,283 @@ export class Hud {
     this.zoneBannerTitle = document.getElementById('zone-banner-title');
     this.zoneBannerSub = document.getElementById('zone-banner-sub');
 
-    this.enemyBar = document.getElementById('enemy-bar');
-    this.enemyName = document.getElementById('enemy-name');
-    this.enemyFill = document.getElementById('enemy-fill');
-
-    this.sutureCount = document.getElementById('slot-suture-qty');
-    this.tonicCount = document.getElementById('slot-tonic-qty');
-
     this.deathBanner = document.getElementById('death-banner');
     this.hudRoot = document.getElementById('hud');
-    this.npcLabelsRoot = document.getElementById('npc-labels');
+    this.npcLabelLayer = document.getElementById('npc-labels');
 
-    this.npcLabelEls = new Map();
-    this.floaters = [];
-    this.bannerTimer = 0;
-  }
-
-  _project(worldPos) {
-    const v = worldPos.clone().project(this.camera);
-    return {
-      visible: v.z < 1 && v.z > -1,
-      x: (v.x * 0.5 + 0.5) * window.innerWidth,
-      y: (-v.y * 0.5 + 0.5) * window.innerHeight,
+    // Action Bar skill slots & cooldown overlays
+    this.skillSlots = {
+      dash: {
+        el: document.getElementById('slot-dash'),
+        cdEl: document.getElementById('cd-dash'),
+        maskEl: document.getElementById('mask-dash'),
+      },
+      nova: {
+        el: document.getElementById('slot-nova'),
+        cdEl: document.getElementById('cd-nova'),
+        maskEl: document.getElementById('mask-nova'),
+      },
+      railgun: {
+        el: document.getElementById('slot-rail'),
+        cdEl: document.getElementById('cd-rail'),
+        maskEl: document.getElementById('mask-rail'),
+      },
+      overdrive: {
+        el: document.getElementById('slot-shield'),
+        cdEl: document.getElementById('cd-shield'),
+        maskEl: document.getElementById('mask-shield'),
+      },
     };
+    this.slotSutureQty = document.getElementById('slot-suture-qty');
+    this.slotTonicQty = document.getElementById('slot-tonic-qty');
+    this.slotMountEl = document.getElementById('slot-mount');
+    this.talentDot = document.getElementById('talent-dot');
+
+    this.floatingTexts = [];
+    this.npcLabelEls = new Map();
+    this.zoneBannerTimer = 0;
+    this._lastRadGlow = -1;
+    this.tmpProj = new THREE.Vector3();
+
+    this._syncQuestCollapse();
+    this.questToggleBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.questCollapsed = !this.questCollapsed;
+      this._syncQuestCollapse();
+    });
   }
 
-  showZoneBanner(title, subtitle, accentColor = '#8effb2') {
+  _syncQuestCollapse() {
+    if (this.questTrackerBody) {
+      this.questTrackerBody.style.display = this.questCollapsed ? 'none' : 'block';
+    }
+    if (this.questToggleBtn) {
+      this.questToggleBtn.textContent = this.questCollapsed ? '+' : '−';
+    }
+  }
+
+  showZoneBanner(title, subtitle, color = '#7effe8') {
     if (!this.zoneBanner) return;
     this.zoneBannerTitle.textContent = title;
-    this.zoneBannerTitle.style.color = accentColor;
+    this.zoneBannerTitle.style.color = color;
     this.zoneBannerSub.textContent = subtitle || '';
     this.zoneBanner.classList.add('visible');
-    this.bannerTimer = 3.2;
+    this.zoneBannerTimer = 3.1;
   }
 
-  updateVitals(player, inventory, zoneInfo, radRate) {
-    this.levelBadge.textContent = `LV.${player.level}`;
-    this.shardsText.textContent = `${inventory.shards} ◈`;
-
-    if (zoneInfo) {
-      this.zoneBadge.textContent = zoneInfo.safe ? 'SAFE LOBBY' : zoneInfo.name;
-      this.zoneBadge.className = zoneInfo.safe ? 'zone-pill safe' : 'zone-pill';
-    }
-
-    const hpPct = (player.hp / player.maxHp) * 100;
+  updateVitals(player, inventory, zone, radRate, progression = null, worldEvents = null) {
+    const hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
     this.hpFill.style.width = `${hpPct}%`;
     this.hpText.textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
 
-    this.radFill.style.width = `${player.radiation}%`;
-    this.radText.textContent = `${Math.round(player.radiation)}%`;
+    const radPct = Math.max(0, Math.min(100, player.radiation));
+    this.radFill.style.width = `${radPct}%`;
+    const mSv = radRate > 0.05 ? ` (+${radRate.toFixed(1)}/s)` : '';
+    this.radText.textContent = `${Math.round(radPct)}%${mSv}`;
 
-    const xpPct = Math.min(100, (player.xp / player.xpToNext) * 100);
-    if (this.xpFill) this.xpFill.style.width = `${xpPct}%`;
-    if (this.xpText) this.xpText.textContent = `XP ${player.xp} / ${player.xpToNext}`;
+    if (this.geigerLed) {
+      this.geigerLed.className = radPct >= 80 ? 'geiger-led danger' : radRate > 4 ? 'geiger-led hot' : radPct >= 35 ? 'geiger-led charged' : 'geiger-led';
+    }
 
-    if (this.sutureCount) this.sutureCount.textContent = String(inventory.getCount('bio_suture'));
-    if (this.tonicCount) this.tonicCount.textContent = String(inventory.getCount('chelation_tonic'));
-
-    if (zoneInfo?.safe) {
-      this.radStatus.textContent = 'Sanctuary Shield Active · Auto-Heal & Purge';
+    if (zone?.safe) {
+      this.radStatus.textContent = 'Safe Shield · Auto-Heal & Purge';
       this.radStatus.className = 'safe';
-    } else if (player.radiation >= 100) {
-      this.radStatus.textContent = 'CRITICAL RAD BURN — Surge (Q) or Tonic!';
+    } else if (radPct >= 85) {
+      this.radStatus.textContent = '☢ CRITICAL FALLOUT! Flush Now!';
       this.radStatus.className = 'danger';
-    } else if (player.radiation >= 35) {
-      this.radStatus.textContent = 'MUTAGEN CHARGED — Surge Ready (Q)';
-      this.radStatus.className = '';
-    } else if (radRate > 0) {
-      this.radStatus.textContent = `RADIATION HAZARD (+${radRate.toFixed(0)}/s · ${player.stats.radRes}% Res)`;
-      this.radStatus.className = 'danger';
+    } else if (radPct >= 35) {
+      this.radStatus.textContent = '⚡ RAD-OVERCHARGE ACTIVE (+Skill Power)';
+      this.radStatus.className = 'overcharge';
+    } else if (radRate > 5) {
+      this.radStatus.textContent = '☢ High Fallout Exposure';
+      this.radStatus.className = 'warn';
     } else {
-      this.radStatus.textContent = `ATK ${player.stats.atk} · DEF ${player.stats.def} · RadRes ${player.stats.radRes}%`;
+      this.radStatus.textContent = 'Ambient Wasteland Radiation';
       this.radStatus.className = '';
     }
 
-    const glowAlpha = zoneInfo?.safe
-      ? 0
-      : Math.min(0.42, (player.radiation / 100) * 0.34 + (radRate > 0 ? 0.12 : 0));
-    const glowKey = glowAlpha.toFixed(2);
-    if (this._lastGlowKey !== glowKey) {
-      this._lastGlowKey = glowKey;
-      this.radVignette.style.boxShadow = `inset 0 0 95px rgba(120, 255, 70, ${glowKey})`;
+    const stormBoost = worldEvents?.stormActive && !zone?.safe ? 0.14 : 0;
+    const radGlow = radPct > 30 ? Math.min(0.45, ((radPct - 30) / 70) * 0.36 + stormBoost) : stormBoost;
+    const quantizedGlow = Math.round(radGlow * 25) / 25;
+    if (quantizedGlow !== this._lastRadGlow) {
+      this._lastRadGlow = quantizedGlow;
+      this.radVignette.style.boxShadow = `inset 0 0 110px rgba(155, 255, 50, ${quantizedGlow.toFixed(2)})`;
     }
+
+    this.levelBadge.textContent = `LV.${player.level}`;
+    if (this.classBadge && progression) {
+      const cDef = progression.getClassDef();
+      this.classBadge.textContent = cDef.name.split(' ').pop().toUpperCase();
+      this.classBadge.style.color = cDef.color;
+    }
+    this.zoneBadge.textContent = zone?.safe ? `${zone.name.split(' ')[0]} SAFE` : (zone?.name || 'FALLOUT WASTES');
+    this.zoneBadge.className = zone?.safe ? 'zone-pill safe' : 'zone-pill';
+    this.shardsText.textContent = `${inventory.shards} ◈`;
+
+    const xpPct = Math.max(0, Math.min(100, (player.xp / player.xpToNext) * 100));
+    this.xpFill.style.width = `${xpPct}%`;
+    this.xpText.textContent = `LV.${player.level} · XP ${player.xp} / ${player.xpToNext}`;
+
+    // Talent point indicator badge
+    if (this.talentDot && progression) {
+      const avail = progression.getAvailableTalentPoints();
+      this.talentDot.style.display = avail > 0 ? 'inline-block' : 'none';
+      this.talentDot.textContent = String(avail);
+    }
+
+    // Kill-streak combo badge
+    if (this.comboPill && progression) {
+      if (progression.killStreak >= 2) {
+        const bonusPct = Math.round((progression.getComboXpMultiplier() - 1) * 100);
+        this.comboPill.style.display = 'inline-flex';
+        this.comboPill.textContent = `🔥 ${progression.killStreak}× STREAK (+${bonusPct}% XP)`;
+      } else {
+        this.comboPill.style.display = 'none';
+      }
+    }
+
+    // Fallout Storm pill
+    if (this.stormPill && worldEvents) {
+      if (worldEvents.stormActive) {
+        this.stormPill.style.display = 'inline-flex';
+        this.stormPill.textContent = `☢ FALLOUT STORM · +50% XP/◈ (${Math.ceil(worldEvents.stormTimer)}s)`;
+      } else {
+        this.stormPill.style.display = 'none';
+      }
+    }
+
+    // Active Live World Event pill
+    if (this.eventPill && worldEvents) {
+      const ev = worldEvents.getActiveEventSummary(player.position);
+      if (ev) {
+        this.eventPill.style.display = 'inline-flex';
+        this.eventPill.textContent = `★ ${ev.name} · ${ev.remaining}/${ev.total} Left · ${ev.dist}m (${ev.timeLeft}s)`;
+      } else {
+        this.eventPill.style.display = 'none';
+      }
+    }
+
+    // Live 4-Ability Cooldown Sweeps, Timers & Overcharge Glow
+    const overcharged = player.radiation >= 35;
+    for (const [key, slot] of Object.entries(this.skillSlots)) {
+      const ab = player.abilities?.[key];
+      if (!slot.el || !ab) continue;
+      const onCd = ab.cd > 0.05;
+      const maxCd = Math.max(0.5, ab.baseCd * (1 - (player.stats.cdr || 0)));
+      const pct = onCd ? Math.min(100, (ab.cd / maxCd) * 100) : 0;
+
+      slot.el.classList.toggle('on-cd', onCd);
+      slot.el.classList.toggle('overcharged', !onCd && overcharged && key !== 'overdrive');
+      slot.el.classList.toggle('active-buff', key === 'overdrive' && player.overdriveTimer > 0);
+      if (slot.maskEl) slot.maskEl.style.height = `${pct}%`;
+      if (slot.cdEl) slot.cdEl.textContent = onCd ? `${ab.cd.toFixed(1)}` : '';
+    }
+
+    if (this.slotSutureQty) this.slotSutureQty.textContent = `${inventory.getCount('bio_suture')}`;
+    if (this.slotTonicQty) this.slotTonicQty.textContent = `${inventory.getCount('chelation_tonic')}`;
+    if (this.slotMountEl) this.slotMountEl.classList.toggle('active-buff', Boolean(player.isMounted));
   }
 
   updateQuestTracker(quests) {
-    if (!this.questTracker) return;
-    const tracked = quests.getPrimaryTrackedQuest();
-    if (!tracked) {
-      this.questTracker.innerHTML = '<div class="qt-title">ALL BASIN QUESTS COMPLETE</div><div class="qt-obj">Explore, craft Epic gear, or rematch the Apex Behemoth!</div>';
+    if (!this.questTrackerBody) return;
+    const primary = quests.getPrimaryTrackedQuest();
+    if (!primary) {
+      this.questTrackerBody.innerHTML = '<div class="qt-obj done">All basin story quests complete!</div><div class="qt-ready">Hunt World Events &amp; Bounties (L)</div>';
       return;
     }
-
-    if (tracked.state.status === 'available') {
-      this.questTracker.innerHTML = `
-        <div class="qt-title">NEXT QUEST AVAILABLE</div>
-        <div class="qt-obj">Talk to <strong>${tracked.def.giver}</strong> in Aegis Sanctuary</div>
-      `;
-      return;
-    }
-
-    const lines = tracked.def.objectives.map((o) => {
-      const cur = tracked.state.progress[o.id] || 0;
+    const { def, state, ready } = primary;
+    const lines = def.objectives.map((o) => {
+      const cur = state.progress[o.id] || 0;
       const done = cur >= o.required;
-      return `<div class="qt-obj ${done ? 'done' : ''}">${done ? '✓' : '▸'} ${o.label} (${cur}/${o.required})</div>`;
+      return `<div class="qt-obj ${done ? 'done' : ''}">▸ ${o.label} (${cur}/${o.required})</div>`;
     }).join('');
-
-    const turnIn = tracked.ready ? '<div class="qt-ready">★ Return to Commander Sera (Lobby)</div>' : '';
-    this.questTracker.innerHTML = `<div class="qt-title">${tracked.def.title}</div>${lines}${turnIn}`;
+    const footer = ready
+      ? '<div class="qt-ready">★ Ready! Claim in Quests (L)</div>'
+      : state.status === 'available'
+        ? '<div class="qt-ready">! Accept from Commander Sera</div>'
+        : '';
+    this.questTrackerBody.innerHTML = `<div class="qt-sub-title">${def.title}</div>${lines}${footer}`;
   }
 
-  updateInteractPrompt(prompt, progress = 0) {
-    if (!prompt) {
+  updateInteractPrompt(target, progress) {
+    if (!target) {
       this.interactBox.style.display = 'none';
       return;
     }
     this.interactBox.style.display = 'block';
-    const isTouch = document.body.classList.contains('touch-active');
-
-    if (prompt.type === 'npc') {
-      const hint = isTouch ? '[Tap TALK]' : '[Press E / F]';
-      this.interactLabel.textContent = `${hint} Talk to ${prompt.label}`;
+    if (target.type === 'npc') {
+      this.interactLabel.textContent = `[E] Talk to ${target.label}`;
+      this.harvestTrack.style.display = 'none';
+    } else if (target.type === 'chest') {
+      this.interactLabel.textContent = `[E] Open ${target.label}`;
       this.harvestTrack.style.display = 'none';
     } else {
-      const hint = isTouch ? '[Hold HARVEST]' : '[Hold E / F]';
-      this.interactLabel.textContent = progress > 0 ? `Harvesting ${prompt.label}...` : `${hint} Harvest ${prompt.label}`;
+      this.interactLabel.textContent = `[E] Hold to Harvest ${target.label}`;
       this.harvestTrack.style.display = 'block';
       this.harvestFill.style.width = `${Math.min(100, progress * 100)}%`;
     }
   }
 
   updateNpcLabels(npcs, playerPos, wardenMarker) {
-    if (!this.npcLabelsRoot) return;
+    if (!this.npcLabelLayer) return;
     for (const npc of npcs) {
       let el = this.npcLabelEls.get(npc.id);
       if (!el) {
         el = document.createElement('div');
         el.className = 'npc-tag';
-        this.npcLabelsRoot.appendChild(el);
+        this.npcLabelLayer.appendChild(el);
         this.npcLabelEls.set(npc.id, el);
       }
 
       const dist = npc.position.distanceTo(playerPos);
-      if (dist > 28) {
-        el.style.display = 'none';
+      if (dist > 26) {
+        if (el.style.display !== 'none') el.style.display = 'none';
         continue;
       }
 
-      const p = this._project(npc.position.clone().add(new THREE.Vector3(0, 3.35, 0)));
-      if (!p.visible) {
-        el.style.display = 'none';
+      this.tmpProj.set(npc.position.x, npc.position.y + 3.25, npc.position.z).project(this.camera);
+      if (this.tmpProj.z > 1) {
+        if (el.style.display !== 'none') el.style.display = 'none';
         continue;
       }
 
-      const badge = npc.role === 'warden' && wardenMarker
-        ? `<span class="npc-quest-mark">${wardenMarker}</span> `
-        : '';
-      const html = `${badge}<strong>${npc.name}</strong><div class="npc-sub">${npc.title}</div>`;
+      const x = (this.tmpProj.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-this.tmpProj.y * 0.5 + 0.5) * window.innerHeight;
+      // Avoid projecting over top-left vitals/quest tracker or top-right minimap
+      if (y < 95 || (x < 350 && y < 265) || (x > window.innerWidth - 220 && y < 245)) {
+        if (el.style.display !== 'none') el.style.display = 'none';
+        continue;
+      }
+
+      const mark = npc.role === 'warden' && wardenMarker ? `<span class="npc-quest-mark">${wardenMarker}</span> ` : '';
+      const html = `${mark}<strong>${npc.name}</strong><div class="npc-sub">${npc.title}</div>`;
       if (el.dataset.html !== html) {
-        el.innerHTML = html;
         el.dataset.html = html;
+        el.innerHTML = html;
       }
       el.style.display = 'block';
-      el.style.left = `${p.x.toFixed(1)}px`;
-      el.style.top = `${p.y.toFixed(1)}px`;
+      el.style.left = `${Math.round(x)}px`;
+      el.style.top = `${Math.round(y)}px`;
     }
   }
 
   updateEnemyBar(enemy) {
-    if (!enemy || enemy.isDead) {
+    if (!enemy || enemy.isDead || enemy.isBoss) {
       this.enemyBar.style.display = 'none';
       return;
     }
-    const screen = this._project(enemy.position.clone().add(new THREE.Vector3(0, 2.35 * (enemy.meshParts?.scale || 1), 0)));
-    if (!screen.visible) {
+    this.tmpProj.copy(enemy.position).add(new THREE.Vector3(0, 2.35, 0)).project(this.camera);
+    if (this.tmpProj.z > 1) {
       this.enemyBar.style.display = 'none';
       return;
     }
+    const x = (this.tmpProj.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-this.tmpProj.y * 0.5 + 0.5) * window.innerHeight;
     this.enemyBar.style.display = 'block';
-    this.enemyBar.style.left = `${screen.x}px`;
-    this.enemyBar.style.top = `${screen.y}px`;
-    this.enemyName.textContent = `Lv.${enemy.level} ${enemy.name}`;
-    this.enemyFill.style.width = `${(enemy.hp / enemy.maxHp) * 100}%`;
+    this.enemyBar.style.left = `${x}px`;
+    this.enemyBar.style.top = `${y}px`;
+    this.enemyName.textContent = `LV.${enemy.level} ${enemy.name}`;
+    this.enemyFill.style.width = `${Math.max(0, (enemy.hp / enemy.maxHp) * 100)}%`;
   }
 
   updateBossBar(boss) {
@@ -223,8 +332,12 @@ export class Hud {
     }
     this.bossBar.style.display = 'block';
     this.bossName.textContent = `LV.${boss.level} WORLD BOSS · ${boss.name.toUpperCase()}`;
-    this.bossFill.style.width = `${(boss.hp / boss.maxHp) * 100}%`;
+    this.bossFill.style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
     this.bossHpText.textContent = `${Math.ceil(boss.hp)} / ${boss.maxHp}`;
+  }
+
+  setDeathVisible(visible) {
+    this.deathBanner.style.display = visible ? 'flex' : 'none';
   }
 
   spawnFloatingText(worldPos, text, color = '#ffffff') {
@@ -233,35 +346,35 @@ export class Hud {
     el.textContent = text;
     el.style.color = color;
     this.hudRoot.appendChild(el);
-    this.floaters.push({ el, worldPos, life: 1.0, maxLife: 1.0 });
+    this.floatingTexts.push({ el, pos: worldPos.clone(), life: 0.95, maxLife: 0.95 });
   }
 
   updateTimers(dt) {
-    if (this.bannerTimer > 0) {
-      this.bannerTimer -= dt;
-      if (this.bannerTimer <= 0) {
+    if (this.zoneBannerTimer > 0) {
+      this.zoneBannerTimer -= dt;
+      if (this.zoneBannerTimer <= 0) {
         this.zoneBanner?.classList.remove('visible');
       }
     }
 
-    for (let i = this.floaters.length - 1; i >= 0; i--) {
-      const f = this.floaters[i];
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const f = this.floatingTexts[i];
       f.life -= dt;
-      f.worldPos.y += dt * 1.25;
+      f.pos.y += dt * 1.45;
       if (f.life <= 0) {
         f.el.remove();
-        this.floaters.splice(i, 1);
+        this.floatingTexts.splice(i, 1);
         continue;
       }
-      const p = this._project(f.worldPos);
-      f.el.style.display = p.visible ? 'block' : 'none';
-      f.el.style.left = `${p.x}px`;
-      f.el.style.top = `${p.y}px`;
-      f.el.style.opacity = String(f.life / f.maxLife);
+      this.tmpProj.copy(f.pos).project(this.camera);
+      if (this.tmpProj.z > 1) {
+        f.el.style.display = 'none';
+        continue;
+      }
+      f.el.style.display = 'block';
+      f.el.style.left = `${(this.tmpProj.x * 0.5 + 0.5) * window.innerWidth}px`;
+      f.el.style.top = `${(-this.tmpProj.y * 0.5 + 0.5) * window.innerHeight}px`;
+      f.el.style.opacity = `${Math.min(1, f.life / 0.35)}`;
     }
-  }
-
-  setDeathVisible(visible) {
-    this.deathBanner.style.display = visible ? 'flex' : 'none';
   }
 }

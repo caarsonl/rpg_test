@@ -3,73 +3,200 @@ import { createEnemyMesh } from '../world/ProceduralAssets.js';
 
 const ARCHETYPES = {
   spore_hound: {
+    meshKind: 'spore_hound',
     name: 'Spore Hound',
     level: 1,
-    maxHp: 75,
+    maxHp: 80,
     damage: 11,
-    speed: 4.8,
+    speed: 5.0,
     patrolSpeed: 2.5,
-    aggroRange: 13,
-    attackRange: 2.6,
+    aggroRange: 15,
+    attackRange: 2.7,
     radius: 0.65,
-    xpReward: 34,
+    xpReward: 38,
     respawnSec: 18,
-    drop: { label: 'Spore Hound Core', items: { gland: 1 }, shards: 9 },
+    shards: 10,
+    drop: { items: { gland: 1 } },
+  },
+  scavenger: {
+    meshKind: 'spore_hound',
+    scaleMult: 1.22,
+    tintHex: 0xd49b57,
+    name: 'Ash Scavenger',
+    level: 2,
+    maxHp: 125,
+    damage: 16,
+    speed: 5.4,
+    patrolSpeed: 2.8,
+    aggroRange: 16,
+    attackRange: 2.9,
+    radius: 0.78,
+    xpReward: 56,
+    respawnSec: 20,
+    shards: 15,
+    drop: { items: { scrap_alloy: 1, gland: 1 } },
   },
   stalker: {
+    meshKind: 'stalker',
     name: 'Isotope Stalker',
-    level: 2,
-    maxHp: 135,
-    damage: 19,
-    speed: 5.0,
+    level: 3,
+    maxHp: 175,
+    damage: 22,
+    speed: 5.2,
     patrolSpeed: 2.4,
-    aggroRange: 15,
+    aggroRange: 17,
     attackRange: 3.1,
     radius: 0.85,
-    xpReward: 62,
+    xpReward: 78,
     respawnSec: 22,
-    drop: { label: 'Stalker Isotope Core', items: { gland: 1, chitin: 1 }, shards: 16 },
+    shards: 20,
+    drop: { items: { gland: 1, chitin: 1 } },
+  },
+  rad_spitter: {
+    meshKind: 'stalker',
+    scaleMult: 1.05,
+    tintHex: 0x9bff44,
+    ranged: true,
+    name: 'Rad-Spitter',
+    level: 4,
+    maxHp: 195,
+    damage: 25,
+    speed: 4.4,
+    patrolSpeed: 2.2,
+    aggroRange: 22,
+    attackRange: 14.5,
+    radius: 0.88,
+    xpReward: 105,
+    respawnSec: 24,
+    shards: 26,
+    drop: { items: { gland: 2, quartz: 1 } },
   },
   charger: {
+    meshKind: 'charger',
     name: 'Rad-Tusk Charger',
-    level: 3,
-    maxHp: 210,
-    damage: 28,
-    speed: 4.3,
-    patrolSpeed: 2.0,
-    aggroRange: 15,
-    attackRange: 3.6,
-    radius: 1.15,
-    xpReward: 95,
-    respawnSec: 26,
-    drop: { label: 'Charger Carapace Core', items: { chitin: 2, quartz: 1 }, shards: 24 },
-  },
-  apex_behemoth: {
-    name: 'Apex Chitin Behemoth',
     level: 5,
+    maxHp: 280,
+    damage: 32,
+    speed: 4.8,
+    patrolSpeed: 2.2,
+    aggroRange: 18,
+    attackRange: 3.7,
+    radius: 1.15,
+    xpReward: 135,
+    respawnSec: 26,
+    shards: 34,
+    drop: { items: { chitin: 2, quartz: 1 } },
+  },
+  meltdown_brute: {
+    meshKind: 'charger',
+    scaleMult: 1.32,
+    tintHex: 0xc2ff3d,
+    name: 'Meltdown Brute',
+    level: 7,
+    maxHp: 460,
+    damage: 44,
+    speed: 4.7,
+    patrolSpeed: 2.0,
+    aggroRange: 20,
+    attackRange: 4.1,
+    radius: 1.4,
+    xpReward: 215,
+    respawnSec: 30,
+    shards: 52,
+    drop: { items: { reactor_cell: 1, chitin: 2 } },
+  },
+  // 4 Regional World Bosses
+  crater_matriarch: {
+    meshKind: 'stalker',
+    scaleMult: 1.9,
+    tintHex: 0x7eff5c,
+    name: 'Crater Matriarch',
+    level: 4,
     isBoss: true,
-    maxHp: 680,
-    damage: 42,
-    slamDamage: 54,
-    speed: 4.5,
-    patrolSpeed: 1.8,
-    aggroRange: 22,
-    attackRange: 4.6,
-    radius: 1.9,
+    maxHp: 620,
+    damage: 34,
+    slamDamage: 46,
+    speed: 4.9,
+    patrolSpeed: 2.0,
+    aggroRange: 24,
+    attackRange: 4.3,
+    radius: 1.6,
     xpReward: 340,
     respawnSec: 45,
-    drop: { label: 'Apex Behemoth Core', items: { apex_core: 1, chitin: 3, gland: 2 }, shards: 95 },
+    shards: 95,
+    drop: { items: { quartz: 4, chitin: 3, gland: 2 } },
+  },
+  mire_leviathan: {
+    meshKind: 'charger',
+    scaleMult: 1.72,
+    tintHex: 0x58e678,
+    name: 'Mire Leviathan',
+    level: 6,
+    isBoss: true,
+    maxHp: 920,
+    damage: 46,
+    slamDamage: 62,
+    speed: 4.6,
+    patrolSpeed: 1.9,
+    aggroRange: 25,
+    attackRange: 4.6,
+    radius: 1.85,
+    xpReward: 520,
+    respawnSec: 50,
+    shards: 145,
+    drop: { items: { chitin: 4, reactor_cell: 1, moss: 5 } },
+  },
+  reactor_warden: {
+    meshKind: 'apex_behemoth',
+    scaleMult: 0.94,
+    tintHex: 0xd4ff3d,
+    name: 'Reactor Warden',
+    level: 8,
+    isBoss: true,
+    maxHp: 1320,
+    damage: 56,
+    slamDamage: 74,
+    speed: 4.7,
+    patrolSpeed: 1.8,
+    aggroRange: 27,
+    attackRange: 4.8,
+    radius: 1.95,
+    xpReward: 780,
+    respawnSec: 55,
+    shards: 210,
+    drop: { items: { reactor_cell: 2, chitin: 4, scrap_alloy: 4 } },
+  },
+  apex_behemoth: {
+    meshKind: 'apex_behemoth',
+    scaleMult: 1.15,
+    name: 'Apex Chitin Behemoth',
+    level: 10,
+    isBoss: true,
+    maxHp: 1950,
+    damage: 68,
+    slamDamage: 90,
+    speed: 4.8,
+    patrolSpeed: 1.8,
+    aggroRange: 28,
+    attackRange: 5.2,
+    radius: 2.15,
+    xpReward: 1200,
+    respawnSec: 60,
+    shards: 340,
+    drop: { items: { apex_core: 1, reactor_cell: 2, chitin: 5 } },
   },
 };
 
 class WorldEnemy {
-  constructor(id, kind, homeX, homeZ, scene, terrain, sound, hud, onDeath, vfx = null) {
+  constructor(id, kind, homeX, homeZ, scene, terrain, sound, hud, onDeath, vfx = null, isEvent = false) {
     this.id = id;
     this.kind = kind;
-    this.cfg = ARCHETYPES[kind];
+    this.cfg = ARCHETYPES[kind] || ARCHETYPES.spore_hound;
     this.name = this.cfg.name;
     this.level = this.cfg.level;
     this.isBoss = Boolean(this.cfg.isBoss);
+    this.isRanged = Boolean(this.cfg.ranged);
+    this.isEvent = isEvent;
     this.radius = this.cfg.radius;
 
     this.scene = scene;
@@ -80,17 +207,29 @@ class WorldEnemy {
     this.vfx = vfx;
 
     this.home = new THREE.Vector3(homeX, 0, homeZ);
-    this.meshParts = createEnemyMesh(kind);
+    this.meshParts = createEnemyMesh(this.cfg.meshKind || kind);
     this.mesh = this.meshParts.root;
+    if (this.cfg.scaleMult) {
+      this.mesh.scale.setScalar(this.cfg.scaleMult);
+    }
+    if (this.cfg.tintHex) {
+      this.mesh.traverse((ch) => {
+        if (ch.isMesh && ch.material?.color && ch.material !== this.meshParts.eyeMat) {
+          ch.material = ch.material.clone();
+          ch.material.color.lerp(new THREE.Color(this.cfg.tintHex), 0.35);
+        }
+      });
+    }
     this.scene.add(this.mesh);
 
     // Boss AoE seismic slam telegraph ring
     this.slamRing = null;
     if (this.isBoss) {
+      const slamColor = kind === 'apex_behemoth' ? 0xd05cff : 0xa6ff3d;
       this.slamRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.6, 8.2, 44),
+        new THREE.RingGeometry(0.6, 8.8, 44),
         new THREE.MeshBasicMaterial({
-          color: 0xd05cff,
+          color: slamColor,
           transparent: true,
           opacity: 0,
           side: THREE.DoubleSide,
@@ -112,7 +251,7 @@ class WorldEnemy {
     this.state = 'PATROL';
     this.stateTimer = 0;
     this.attackCooldown = 0;
-    this.slamCooldown = 4;
+    this.slamCooldown = 4.5;
     this.hitFlashTimer = 0;
     this.respawnTimer = 0;
     this.hasDealtAttackDamage = false;
@@ -131,12 +270,15 @@ class WorldEnemy {
     if (this.slamRing) this.slamRing.material.opacity = 0;
   }
 
+  dispose() {
+    this.scene.remove(this.mesh);
+    if (this.slamRing) this.scene.remove(this.slamRing);
+  }
+
   _pickPatrolTarget() {
     const a = Math.random() * Math.PI * 2;
-    const r = 3 + Math.random() * (this.isBoss ? 8 : 6.5);
-    const tx = this.home.x + Math.cos(a) * r;
-    const tz = this.home.z + Math.sin(a) * r;
-    this.patrolTarget = new THREE.Vector3(tx, 0, tz);
+    const r = 4 + Math.random() * (this.isBoss ? 10 : 8);
+    this.patrolTarget = new THREE.Vector3(this.home.x + Math.cos(a) * r, 0, this.home.z + Math.sin(a) * r);
   }
 
   takeDamage(amount, sourcePos, knockback = 1.0, isCrit = false) {
@@ -146,14 +288,16 @@ class WorldEnemy {
     const label = isCrit ? `CRIT -${amount}!` : `-${amount}`;
     const color = isCrit ? '#ff964f' : '#ffe169';
     this.hud.spawnFloatingText(
-      this.position.clone().add(new THREE.Vector3(0, 2.1 * this.meshParts.scale, 0)),
+      this.position.clone().add(new THREE.Vector3(0, 2.1 * (this.cfg.scaleMult || 1), 0)),
       label,
       color,
     );
 
-    const kbScale = this.isBoss ? 0.2 : 1.0;
-    const push = this.position.clone().sub(sourcePos).setY(0).normalize();
-    this.position.addScaledVector(push, knockback * kbScale);
+    const kbScale = this.isBoss ? 0.16 : 0.9;
+    if (sourcePos) {
+      const push = this.position.clone().sub(sourcePos).setY(0).normalize();
+      this.position.addScaledVector(push, knockback * kbScale);
+    }
 
     if (this.state === 'PATROL') this.state = 'CHASE';
 
@@ -161,212 +305,336 @@ class WorldEnemy {
       this.isDead = true;
       this.state = 'DEAD';
       this.respawnTimer = this.cfg.respawnSec;
-      this.meshParts.body.rotation.z = Math.PI / 2;
+      this.mesh.visible = false;
       if (this.slamRing) this.slamRing.material.opacity = 0;
-      this.onDeath?.(this);
+      this.sound.playEnemyDeath(this.isBoss);
+      this.vfx?.spawnDeathBurst(this.position, this.isBoss);
+      this.onDeath(this);
     }
   }
 
-  _enforceSafeZoneBoundary() {
-    const safeClear = this.terrain.safeRadius + this.radius + 1.2;
-    const d = Math.hypot(this.position.x, this.position.z);
-    if (d < safeClear && d > 0.01) {
-      this.position.x = (this.position.x / d) * safeClear;
-      this.position.z = (this.position.z / d) * safeClear;
-      if (this.state === 'CHASE' || this.state === 'ATTACK') {
-        this.state = 'PATROL';
-        this.patrolTarget.copy(this.home);
-      }
-    }
-  }
-
-  update(dt, player, harvestSystem) {
+  update(dt, player, harvestSystem, spawnAcidShot) {
     if (this.isDead) {
+      if (this.isEvent) return; // Event enemies do not respawn
       this.respawnTimer -= dt;
-      if (this.respawnTimer < this.cfg.respawnSec - 2.0) this.mesh.visible = false;
-      if (this.respawnTimer <= 0) this.reset();
+      if (this.respawnTimer <= 0) {
+        if (this.home.distanceTo(player.position) > 16) this.reset();
+        else this.respawnTimer = 4;
+      }
       return;
     }
 
-    if (this.attackCooldown > 0) this.attackCooldown -= dt;
-    if (this.slamCooldown > 0) this.slamCooldown -= dt;
-    if (this.hitFlashTimer > 0) this.hitFlashTimer -= dt;
-
     const toPlayer = player.position.clone().sub(this.position).setY(0);
     const distToPlayer = toPlayer.length();
-    const distFromHome = Math.hypot(this.position.x - this.home.x, this.position.z - this.home.z);
-    const playerInSafe = this.terrain.isInSafeZone(player.position);
-    let moveSpeed = 0;
+
+    // Sleep enemies far outside visual/action range for smooth 10x world performance
+    if (distToPlayer > 115 && this.state === 'PATROL') {
+      return;
+    }
+
+    if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+    if (this.slamCooldown > 0) this.slamCooldown = Math.max(0, this.slamCooldown - dt);
+    if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+
+    const playerSafe = this.terrain.isInSafeZone(player.position);
+    const distFromHome = this.position.distanceTo(this.home);
+
+    const faceToward = (vec) => {
+      if (vec.lengthSq() < 0.0001) return;
+      const targetYaw = Math.atan2(vec.x, vec.z);
+      let diff = targetYaw - this.facingYaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.facingYaw += diff * Math.min(1, dt * 10);
+    };
 
     if (this.state === 'PATROL') {
-      if (!player.isDead && !playerInSafe && distToPlayer < this.cfg.aggroRange) {
-        this.state = 'CHASE';
+      const toHomePt = this.patrolTarget.clone().sub(this.position).setY(0);
+      if (toHomePt.length() < 1.2) {
+        this._pickPatrolTarget();
       } else {
-        const toPatrol = this.patrolTarget.clone().sub(this.position).setY(0);
-        if (toPatrol.length() < 1.1) {
-          this.stateTimer += dt;
-          if (this.stateTimer > 1.5) {
-            this.stateTimer = 0;
-            this._pickPatrolTarget();
-          }
-        } else {
-          toPatrol.normalize();
-          moveSpeed = this.cfg.patrolSpeed;
-          this.position.addScaledVector(toPatrol, moveSpeed * dt);
-          this.facingYaw = Math.atan2(toPatrol.x, toPatrol.z);
-        }
+        toHomePt.normalize();
+        this.position.addScaledVector(toHomePt, this.cfg.patrolSpeed * dt);
+        faceToward(toHomePt);
+      }
+      if (!player.isDead && !playerSafe && distToPlayer < this.cfg.aggroRange) {
+        this.state = 'CHASE';
       }
     } else if (this.state === 'CHASE') {
-      if (player.isDead || playerInSafe || distToPlayer > this.cfg.aggroRange + 11 || distFromHome > 34) {
-        this.state = 'PATROL';
-        this.patrolTarget.copy(this.home);
-      } else if (this.isBoss && distToPlayer < 7.6 && this.slamCooldown <= 0) {
-        this.state = 'BOSS_SLAM_TELEGRAPH';
-        this.stateTimer = 0.9;
-        this.hasDealtAttackDamage = false;
-        this.sound.playEnemyWarn();
-      } else if (distToPlayer < this.cfg.attackRange && this.attackCooldown <= 0) {
-        this.state = 'TELEGRAPH';
-        this.stateTimer = this.isBoss ? 0.65 : 0.52;
-        this.lungeDir.copy(toPlayer).normalize();
-        this.facingYaw = Math.atan2(this.lungeDir.x, this.lungeDir.z);
-        this.hasDealtAttackDamage = false;
-        this.sound.playEnemyWarn();
+      if (player.isDead || playerSafe || (!this.isEvent && distFromHome > (this.isBoss ? 36 : 30)) || distToPlayer > 38) {
+        this.state = 'RETURN';
       } else {
-        const dir = toPlayer.clone().normalize();
-        moveSpeed = this.cfg.speed;
-        this.position.addScaledVector(dir, moveSpeed * dt);
-        this.facingYaw = Math.atan2(dir.x, dir.z);
+        faceToward(toPlayer);
+        if (this.isBoss && this.slamCooldown <= 0 && distToPlayer < 9.5) {
+          this.state = 'BOSS_SLAM_TELEGRAPH';
+          this.stateTimer = 1.05;
+          this.slamCooldown = 8.5;
+        } else if (distToPlayer <= this.cfg.attackRange && this.attackCooldown <= 0) {
+          this.state = 'WINDUP';
+          this.stateTimer = this.isRanged ? 0.52 : this.isBoss ? 0.56 : 0.42;
+          this.lungeDir.copy(toPlayer).normalize();
+          this.hasDealtAttackDamage = false;
+        } else {
+          const desiredDist = this.isRanged ? this.cfg.attackRange * 0.72 : this.cfg.attackRange * 0.78;
+          if (distToPlayer > desiredDist) {
+            this.position.addScaledVector(toPlayer.clone().normalize(), this.cfg.speed * dt);
+          }
+        }
       }
-    } else if (this.state === 'TELEGRAPH') {
+    } else if (this.state === 'RETURN') {
+      const back = this.home.clone().sub(this.position).setY(0);
+      if (back.length() < 1.5) {
+        this.state = 'PATROL';
+        this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.25);
+      } else {
+        back.normalize();
+        this.position.addScaledVector(back, this.cfg.speed * 1.1 * dt);
+        faceToward(back);
+      }
+    } else if (this.state === 'WINDUP') {
+      faceToward(toPlayer);
       this.stateTimer -= dt;
-      this.meshParts.body.position.y = -0.2;
+      this.meshParts.body.position.y = 0.22 * Math.sin((1 - this.stateTimer / 0.52) * Math.PI);
       if (this.stateTimer <= 0) {
-        this.state = 'ATTACK';
-        this.stateTimer = 0.28;
-        this.meshParts.body.position.y = 0;
+        if (this.isRanged) {
+          spawnAcidShot?.(this);
+          this.state = 'RECOVER';
+          this.stateTimer = 0.55;
+          this.attackCooldown = 1.6;
+        } else {
+          this.state = 'LUNGE';
+          this.stateTimer = 0.22;
+        }
       }
-    } else if (this.state === 'ATTACK') {
+    } else if (this.state === 'LUNGE') {
       this.stateTimer -= dt;
-      this.position.addScaledVector(this.lungeDir, (this.isBoss ? 14 : 12.2) * dt);
-      if (!this.hasDealtAttackDamage && distToPlayer < this.radius + 1.85) {
+      this.position.addScaledVector(this.lungeDir, (this.isBoss ? 14 : 12.5) * dt);
+      if (!this.hasDealtAttackDamage && distToPlayer < this.radius + 1.55) {
         player.takeDamage(this.cfg.damage, this.position, harvestSystem);
         this.hasDealtAttackDamage = true;
       }
       if (this.stateTimer <= 0) {
         this.state = 'RECOVER';
-        this.stateTimer = this.isBoss ? 0.85 : 0.65;
-        this.attackCooldown = this.isBoss ? 1.4 : 1.1;
+        this.stateTimer = this.isBoss ? 0.65 : 0.48;
+        this.attackCooldown = this.isBoss ? 1.25 : 1.05;
       }
     } else if (this.state === 'BOSS_SLAM_TELEGRAPH') {
       this.stateTimer -= dt;
-      const p = 1 - Math.max(0, this.stateTimer) / 0.9;
-      this.meshParts.body.position.y = Math.sin(p * Math.PI) * 1.1;
       if (this.slamRing) {
-        this.slamRing.position.set(this.position.x, this.position.y + 0.22, this.position.z);
-        this.slamRing.scale.setScalar(0.35 + p * 0.65);
-        this.slamRing.material.opacity = 0.28 + p * 0.52;
+        const p = 1 - Math.max(0, this.stateTimer) / 1.05;
+        this.slamRing.position.set(this.position.x, this.position.y + 0.25, this.position.z);
+        this.slamRing.scale.setScalar(0.3 + p * 0.75);
+        this.slamRing.material.opacity = 0.35 + p * 0.58;
       }
       if (this.stateTimer <= 0) {
-        this.meshParts.body.position.y = 0;
+        if (this.slamRing) this.slamRing.material.opacity = 0;
         this.sound.playBossSlam();
         this.vfx?.spawnBossSlam(this.position);
-        if (distToPlayer <= 8.4) {
+        this.vfx?.addCameraShake(0.45);
+        if (distToPlayer < 8.6) {
           player.takeDamage(this.cfg.slamDamage, this.position, harvestSystem);
         }
-        if (this.slamRing) this.slamRing.material.opacity = 0;
         this.state = 'RECOVER';
-        this.stateTimer = 1.15;
-        this.slamCooldown = 6.5;
-        this.attackCooldown = 1.3;
+        this.stateTimer = 0.85;
       }
     } else if (this.state === 'RECOVER') {
       this.stateTimer -= dt;
       if (this.stateTimer <= 0) this.state = 'CHASE';
     }
 
-    // Visual material states
     if (this.slamRing && this.state !== 'BOSS_SLAM_TELEGRAPH') {
       this.slamRing.material.opacity = 0;
     }
-    if (this.hitFlashTimer > 0) {
-      this.meshParts.hideMat.emissive.setHex(0xffffff);
-    } else if (this.state === 'TELEGRAPH' || this.state === 'BOSS_SLAM_TELEGRAPH') {
-      this.meshParts.hideMat.emissive.setHex(0x661a00);
-      this.meshParts.spineMat.emissive.setHex(0xff7b00);
-    } else {
-      this.meshParts.hideMat.emissive.setHex(0x000000);
-      this.meshParts.spineMat.emissive.setHex(this.meshParts.baseGlow);
+
+    // Keep wasteland enemies outside all safe zones (Sanctuary & Bunker 09)
+    for (const sz of this.terrain.safeZones || []) {
+      const dx = this.position.x - sz.x;
+      const dz = this.position.z - sz.z;
+      const d = Math.hypot(dx, dz);
+      const minD = sz.radius + 1.8;
+      if (d > 0.001 && d < minD) {
+        this.position.x = sz.x + (dx / d) * minD;
+        this.position.z = sz.z + (dz / d) * minD;
+        if (this.state === 'CHASE') this.state = 'RETURN';
+      }
     }
 
-    this._enforceSafeZoneBoundary();
     this.terrain.resolveObstacles(this.position, this.radius);
     this.position.y = this.terrain.getHeight(this.position.x, this.position.z);
     this.mesh.position.copy(this.position);
     this.mesh.rotation.y = this.facingYaw;
 
-    this.animTime += dt * (moveSpeed > 0 ? 11.5 : 2.4);
-    this.meshParts.legs.forEach((leg, idx) => {
-      const phase = idx % 2 === 0 ? 1 : -1;
-      leg.rotation.x = moveSpeed > 0 ? Math.sin(this.animTime) * 0.6 * phase : 0;
-    });
-    if (this.meshParts.tail) {
-      this.meshParts.tail.rotation.y = Math.sin(this.animTime * 0.75) * (moveSpeed > 0 ? 0.36 : 0.16);
+    const moving = this.state === 'PATROL' || this.state === 'CHASE' || this.state === 'RETURN';
+    this.animTime += dt * (moving ? 9.5 : 3);
+    const legSwing = moving ? Math.sin(this.animTime) * 0.52 : 0;
+    if (this.meshParts.legs?.length) {
+      this.meshParts.legs.forEach((leg, idx) => {
+        leg.rotation.x = idx % 2 === 0 ? legSwing : -legSwing;
+      });
+    }
+    if (this.state !== 'WINDUP') {
+      this.meshParts.body.position.y = moving ? Math.abs(Math.sin(this.animTime)) * 0.09 : 0;
+    }
+
+    const eyeHex = this.hitFlashTimer > 0
+      ? 0xffffff
+      : this.state === 'WINDUP' || this.state === 'BOSS_SLAM_TELEGRAPH'
+        ? 0xff2b2b
+        : this.isBoss
+          ? 0xd675ff
+          : 0xffc83b;
+    if (this.meshParts.eyeMat) {
+      this.meshParts.eyeMat.color.setHex(eyeHex);
+      this.meshParts.eyeMat.emissive?.setHex(eyeHex);
     }
   }
 }
 
 export class EnemyManager {
-  constructor(scene, terrain, sound, hud, player, harvestSystem, quests, vfx = null) {
+  constructor(scene, terrain, sound, hud, player, harvestSystem, quests, vfx = null, progression = null, interactiveProps = null) {
+    this.scene = scene;
+    this.terrain = terrain;
+    this.sound = sound;
+    this.hud = hud;
+    this.player = player;
+    this.harvestSystem = harvestSystem;
+    this.quests = quests;
+    this.vfx = vfx;
+    this.progression = progression;
+    this.interactiveProps = interactiveProps;
     this.enemies = [];
-    this.boss = null;
+    this.enemyProjectiles = [];
+    this.nextEventEnemyId = 1;
 
+    this.acidGeo = new THREE.SphereGeometry(0.32, 8, 8);
+    this.acidMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 2.6, 0.4) });
+
+    // Richly populated 10x open world across all 7 combat regions + 4 World Bosses!
     const spawns = [
-      // Starter Ashwood Outskirts
-      ['spore_hound', 27, 13],
-      ['spore_hound', 36, 22],
-      ['spore_hound', 18, 28],
-      // Sunken Overpass & Ruins
-      ['spore_hound', -26, 16],
-      ['stalker', -34, 4],
-      // Toxic Mire
-      ['stalker', -32, -26],
-      // Isotope Crater
-      ['stalker', 32, -21],
-      ['charger', 40, -29],
-      ['charger', 14, -36],
-      // Far North World Boss Arena
-      ['apex_behemoth', 0, -60],
+      // Fallout Outskirts (East, Lv 1-2)
+      ['spore_hound', 42, 18], ['spore_hound', 56, 32], ['spore_hound', 66, 52],
+      ['spore_hound', 82, 28], ['spore_hound', 48, 56], ['scavenger', 88, 48], ['scavenger', 68, 12],
+      // Sunken Highway Ruins (West, Lv 2-4)
+      ['scavenger', -56, 22], ['scavenger', -78, 14], ['scavenger', -96, 38],
+      ['scavenger', -114, 18], ['stalker', -88, 58], ['stalker', -118, 46], ['charger', -106, -12],
+      // Ash Wastes South (Lv 3-5)
+      ['stalker', -14, 96], ['stalker', 26, 108], ['rad_spitter', 8, 132],
+      ['charger', 34, 148], ['charger', -18, 152], ['rad_spitter', 44, 168],
+      // Isotope Crater (NE, Lv 4-5 + Boss #1)
+      ['stalker', 84, -48], ['stalker', 118, -48], ['rad_spitter', 96, -82], ['charger', 124, -76],
+      ['crater_matriarch', 108, -68],
+      // Toxic Mire (NW, Lv 5-6 + Boss #2)
+      ['rad_spitter', -86, -72], ['rad_spitter', -118, -74], ['charger', -98, -112], ['rad_spitter', -126, -104],
+      ['mire_leviathan', -108, -92],
+      // Meltdown Reactor Complex (Far NE, Lv 7-8 + Boss #3)
+      ['meltdown_brute', 122, -138], ['meltdown_brute', 158, -138], ['rad_spitter', 132, -172], ['meltdown_brute', 164, -170],
+      ['reactor_warden', 145, -158],
+      // Crystalline Caldera Approach & Endgame Boss #4 (Far North, Lv 9-10)
+      ['meltdown_brute', -18, -184], ['meltdown_brute', 18, -184],
+      ['apex_behemoth', 0, -212],
     ];
 
-    spawns.forEach(([kind, x, z], i) => {
-      const enemy = new WorldEnemy(i + 1, kind, x, z, scene, terrain, sound, hud, (deadEnemy) => {
-        player.gainXp(deadEnemy.cfg.xpReward);
-        quests?.recordEvent('kill', deadEnemy.kind, 1);
-        vfx?.spawnHitSparks(
-          deadEnemy.position.clone().add(new THREE.Vector3(0, 1.3 * deadEnemy.meshParts.scale, 0)),
-          deadEnemy.meshParts.baseGlow,
-          true,
-        );
-        harvestSystem.spawnNode(
-          deadEnemy.isBoss ? 'boss_carcass' : 'carcass',
-          deadEnemy.position.clone(),
-          deadEnemy.cfg.drop,
-        );
-      }, vfx);
-      this.enemies.push(enemy);
-      if (enemy.isBoss) this.boss = enemy;
+    spawns.forEach(([kind, x, z], idx) => {
+      this.enemies.push(
+        new WorldEnemy(
+          `enemy_${idx}`,
+          kind,
+          x,
+          z,
+          scene,
+          terrain,
+          sound,
+          hud,
+          (e) => this._handleDeath(e),
+          vfx,
+          false,
+        ),
+      );
     });
+  }
+
+  spawnEventEnemy(kind, x, z) {
+    const id = `ev_enemy_${this.nextEventEnemyId++}`;
+    const e = new WorldEnemy(
+      id,
+      kind,
+      x,
+      z,
+      this.scene,
+      this.terrain,
+      this.sound,
+      this.hud,
+      (dead) => this._handleDeath(dead),
+      this.vfx,
+      true,
+    );
+    e.state = 'CHASE';
+    this.enemies.push(e);
+    return e;
+  }
+
+  despawnEventEnemies(ids) {
+    const idSet = new Set(ids);
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      if (idSet.has(this.enemies[i].id)) {
+        this.enemies[i].dispose();
+        this.enemies.splice(i, 1);
+      }
+    }
+  }
+
+  _spawnAcidShot(enemy) {
+    const start = enemy.position.clone().add(new THREE.Vector3(0, 1.4, 0));
+    const dir = this.player.position.clone().sub(enemy.position).setY(0).normalize();
+    const mesh = new THREE.Mesh(this.acidGeo, this.acidMat);
+    mesh.position.copy(start);
+    this.scene.add(mesh);
+    this.sound?.playRangedShot();
+    this.enemyProjectiles.push({
+      mesh,
+      dir,
+      dmg: enemy.cfg.damage,
+      life: 2.2,
+    });
+  }
+
+  _handleDeath(enemy) {
+    const stormActive = Boolean(this.player.worldEvents?.stormActive) && !this.terrain.isInSafeZone(enemy.position);
+    const stormShardMult = stormActive ? 1.5 : 1.0;
+
+    this.player.gainXp(enemy.cfg.xpReward);
+    this.quests?.recordEvent('kill', enemy.kind, 1);
+    this.progression?.recordKill(enemy.kind, enemy.isBoss);
+    this.progression?.addReputation(enemy.isBoss ? 110 : 12);
+
+    // Physical glowing loot beam on the ground!
+    const luck = (this.player.stats.lootMult || 1) - 1;
+    const dropGearChance = enemy.isBoss ? 1.0 : enemy.isEvent ? 0.55 : 0.34 + luck * 0.2;
+    let rolledGear = null;
+    if (Math.random() < dropGearChance) {
+      rolledGear = this.player.inventory.rollGearDrop(enemy.level, enemy.isBoss, luck);
+    }
+
+    if (this.interactiveProps) {
+      this.interactiveProps.spawnLootDrop(enemy.position, {
+        shards: Math.round((enemy.cfg.shards || 12) * stormShardMult),
+        items: enemy.cfg.drop?.items || null,
+        gear: rolledGear,
+        rarity: rolledGear?.rarity || (enemy.isBoss ? 'epic' : 'uncommon'),
+      });
+    } else {
+      this.harvestSystem?.spawnNode(enemy.isBoss ? 'boss_carcass' : 'carcass', enemy.position, enemy.cfg.drop);
+    }
   }
 
   getNearestVisibleEnemy(playerPos) {
     let best = null;
-    let bestDist = 24;
+    let bestD = 26;
     for (const e of this.enemies) {
       if (e.isDead || e.isBoss) continue;
       const d = e.position.distanceTo(playerPos);
-      if (d < bestDist) {
-        bestDist = d;
+      if (d < bestD && (e.hp < e.maxHp || e.state !== 'PATROL' || d < 14 || e.id === this.player.lockedEnemyId)) {
+        bestD = d;
         best = e;
       }
     }
@@ -374,13 +642,49 @@ export class EnemyManager {
   }
 
   getActiveBoss(playerPos) {
-    if (!this.boss || this.boss.isDead) return null;
-    return this.boss.position.distanceTo(playerPos) < 34 ? this.boss : null;
+    let best = null;
+    let bestD = 38;
+    for (const e of this.enemies) {
+      if (!e.isBoss || e.isDead) continue;
+      const d = e.position.distanceTo(playerPos);
+      if (d < bestD) {
+        bestD = d;
+        best = e;
+      }
+    }
+    return best;
   }
 
   update(dt, player, harvestSystem) {
     for (const enemy of this.enemies) {
-      enemy.update(dt, player, harvestSystem);
+      enemy.update(dt, player, harvestSystem, (en) => this._spawnAcidShot(en));
+    }
+
+    // Update enemy acid projectiles
+    for (let i = this.enemyProjectiles.length - 1; i >= 0; i--) {
+      const p = this.enemyProjectiles[i];
+      p.life -= dt;
+      p.mesh.position.addScaledVector(p.dir, 17 * dt);
+      p.mesh.position.y = this.terrain.getHeight(p.mesh.position.x, p.mesh.position.z) + 1.25;
+      this.vfx?.spawnBoltTrail(p.mesh.position, 0x9dff4a);
+
+      let done = false;
+      const dPlayer = Math.hypot(p.mesh.position.x - player.position.x, p.mesh.position.z - player.position.z);
+      if (!player.isDead && dPlayer < 1.15) {
+        player.takeDamage(p.dmg, p.mesh.position, harvestSystem);
+        if (!this.terrain.isInSafeZone(player.position)) {
+          player.radiation = Math.min(100, player.radiation + 9);
+        }
+        this.vfx?.spawnHitSparks(p.mesh.position, 0x9dff4a, false);
+        done = true;
+      } else if (this.terrain.isPointBlocked(p.mesh.position.x, p.mesh.position.z, 0.25)) {
+        done = true;
+      }
+
+      if (done || p.life <= 0) {
+        this.scene.remove(p.mesh);
+        this.enemyProjectiles.splice(i, 1);
+      }
     }
   }
 }

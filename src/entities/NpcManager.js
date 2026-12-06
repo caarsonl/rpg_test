@@ -8,45 +8,67 @@ export class NpcManager {
     this.nearestNpc = null;
 
     const specs = [
+      // Aegis Sanctuary (Central Safe Town)
       {
         id: 'warden',
         name: 'Commander Sera',
-        title: 'Outpost Warden · Quests',
+        title: 'Outpost Warden · Quests & Bounties',
         role: 'warden',
-        x: -7.0,
-        z: -4.2,
+        x: -7.5,
+        z: -5.2,
         yaw: 0.45,
-        greeting: 'Welcome to Aegis Sanctuary, runner. Beyond these pylons the basin belongs to the mutants—gear up and bring back samples.',
+        greeting: 'Welcome to Aegis Sanctuary, runner. The basin stretches miles in every direction—summon your Hover-Skiff (V), link Fast-Travel Beacons, and hunt the four Titans.',
       },
       {
         id: 'crafter',
         name: 'Forgemaster Kael',
-        title: 'Artificer · Crafting Bench',
+        title: 'Artificer · Forge & Upgrade (+1 to +5)',
         role: 'crafter',
-        x: 7.4,
-        z: -4.8,
+        x: 7.8,
+        z: -5.4,
         yaw: -0.55,
-        greeting: 'Bring me Cherenkov Moss, Fissile Quartz, and mutant chitin. I will temper them into blades and rad-sealed armor.',
+        greeting: 'Bring me Fissile Quartz, Meltdown Fuel Cells, and Salvaged Alloy. I can forge affix gear and enhance your weapons up to +5.',
       },
       {
         id: 'merchant',
         name: 'Broker Nyla',
-        title: 'Quartermaster · Shop',
+        title: 'Quartermaster · Shop & Salvage',
         role: 'merchant',
-        x: 6.6,
-        z: 5.5,
+        x: 7.4,
+        z: 6.2,
         yaw: -2.2,
-        greeting: 'Need Bio-Sutures or Chelation Tonics before heading into the crater? I also pay top Isotope Shards for raw harvests.',
+        greeting: 'Stock up on Bio-Sutures and Chelation Tonics before riding into Fallout Storms! I also buy surplus loot for top Shards.',
       },
       {
         id: 'medic',
         name: 'Medic Orin',
-        title: 'Bio-Chemist · Heal & Lore',
+        title: 'Bio-Chemist · Heal, Class & Lore',
         role: 'medic',
-        x: -6.4,
-        z: 5.4,
+        x: -7.2,
+        z: 6.0,
         yaw: 2.35,
-        greeting: 'Step under the sanctuary emitter whenever you are irradiated. I can flush your system clean and share archived basin logs.',
+        greeting: 'Need a full Radiation flush or class recalibration? Step inside the Sanctuary shield anytime.',
+      },
+      // Bunker 09 Forward Outpost (Northern Safe Town at -16, -138)
+      {
+        id: 'bunker_quartermaster',
+        name: 'Ranger Vance',
+        title: 'Bunker 09 Quartermaster · Shop & Forge',
+        role: 'merchant',
+        x: -11.0,
+        z: -137.5,
+        yaw: -1.6,
+        greeting: 'You made it to Bunker 09! Restock tonics or upgrade your kit before pushing into the Meltdown Reactor or the Apex Caldera.',
+      },
+      {
+        id: 'bunker_medic',
+        name: 'Doc Lin',
+        title: 'Bunker 09 Field Medic · Free Purge',
+        role: 'medic',
+        x: -21.5,
+        z: -137.5,
+        yaw: 1.5,
+        greeting: 'Northern radiation hits hard. Let me purge your isotope load for free before your next boss run.',
       },
     ];
 
@@ -67,17 +89,18 @@ export class NpcManager {
 
   update(dt, elapsed, playerPos) {
     let closest = null;
-    let closestDist = 4.2;
+    let closestDist = 4.4;
 
     for (let i = 0; i < this.npcs.length; i++) {
       const npc = this.npcs[i];
-      // Subtle idle breathing & rotating overhead beacon
+      const d = npc.position.distanceTo(playerPos);
+      if (d > 90) continue;
+
       npc.meshParts.rig.position.y = Math.sin(elapsed * 2.2 + i) * 0.04;
       npc.meshParts.marker.rotation.y = elapsed * 2.0;
       npc.meshParts.marker.position.y = 2.85 + Math.sin(elapsed * 3.0 + i) * 0.14;
 
-      const d = npc.position.distanceTo(playerPos);
-      if (d < 6.5) {
+      if (d < 7.0) {
         const targetYaw = Math.atan2(playerPos.x - npc.position.x, playerPos.z - npc.position.z);
         let diff = targetYaw - npc.meshParts.root.rotation.y;
         while (diff > Math.PI) diff -= Math.PI * 2;

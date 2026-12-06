@@ -1,11 +1,12 @@
 import { QUESTS } from '../data/GameData.js';
 
 export class QuestSystem {
-  constructor(inventory, player, sound, hud) {
+  constructor(inventory, player, sound, hud, progression = null) {
     this.inventory = inventory;
     this.player = player;
     this.sound = sound;
     this.hud = hud;
+    this.progression = progression;
 
     // status: 'available' | 'active' | 'completed'
     this.state = {};
@@ -59,11 +60,24 @@ export class QuestSystem {
         this.inventory.addItem(itemId, qty);
       }
     }
+    if (def.rewards.rep) this.progression?.addReputation(def.rewards.rep);
     if (def.rewards.xp) this.player.gainXp(def.rewards.xp);
     this.sound?.playLevelUp();
 
-    // Auto-unlock next available quest notice
-    this.hud?.showZoneBanner('QUEST COMPLETE', `${def.title} · +${def.rewards.xp} XP · +${def.rewards.shards} Shards`, '#ffe478');
+    // Auto-activate next story quest so the player always has momentum!
+    const nextIdx = QUESTS.findIndex((q) => q.id === id) + 1;
+    if (nextIdx > 0 && nextIdx < QUESTS.length) {
+      const nextQ = QUESTS[nextIdx];
+      if (this.state[nextQ.id]?.status === 'available') {
+        this.state[nextQ.id].status = 'active';
+      }
+    }
+
+    this.hud?.showZoneBanner(
+      'QUEST COMPLETE',
+      `${def.title} · +${def.rewards.xp} XP · +${def.rewards.shards} Shards`,
+      '#ffe478',
+    );
     this._emit();
     return true;
   }
@@ -72,9 +86,9 @@ export class QuestSystem {
     let changed = false;
     for (const q of QUESTS) {
       const st = this.state[q.id];
-      if (st.status !== 'active') continue;
+      if (!st || st.status !== 'active') continue;
       for (const obj of q.objectives) {
-        if (obj.type === type && obj.target === target) {
+        if (obj.type === type && (obj.target === target || obj.target === 'any')) {
           const prev = st.progress[obj.id] || 0;
           if (prev < obj.required) {
             st.progress[obj.id] = Math.min(obj.required, prev + amount);
@@ -88,12 +102,12 @@ export class QuestSystem {
 
   getPrimaryTrackedQuest() {
     for (const q of QUESTS) {
-      if (this.state[q.id].status === 'active') {
+      if (this.state[q.id]?.status === 'active') {
         return { def: q, state: this.state[q.id], ready: this.isQuestReadyToTurnIn(q.id) };
       }
     }
     for (const q of QUESTS) {
-      if (this.state[q.id].status === 'available') {
+      if (this.state[q.id]?.status === 'available') {
         return { def: q, state: this.state[q.id], ready: false };
       }
     }
@@ -105,7 +119,7 @@ export class QuestSystem {
       if (this.isQuestReadyToTurnIn(q.id)) return '?';
     }
     for (const q of QUESTS) {
-      if (this.state[q.id].status === 'available') return '!';
+      if (this.state[q.id]?.status === 'available') return '!';
     }
     return '';
   }

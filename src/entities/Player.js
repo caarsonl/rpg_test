@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createScavengerMesh } from '../world/ProceduralAssets.js';
 
 export class Player {
-  constructor(scene, camera, terrain, sound, hud, inventory, vfx = null) {
+  constructor(scene, camera, terrain, sound, hud, inventory, vfx = null, progression = null) {
     this.scene = scene;
     this.camera = camera;
     this.terrain = terrain;
@@ -10,71 +10,86 @@ export class Player {
     this.hud = hud;
     this.inventory = inventory;
     this.vfx = vfx;
+    this.progression = progression;
+    this.interactiveProps = null;
+    this.worldEvents = null;
 
     this.meshParts = createScavengerMesh();
     this.mesh = this.meshParts.root;
     this.scene.add(this.mesh);
 
+    // Build Hover-Skiff mount mesh attached under player (shown when mounted via V)
+    this._buildHoverSkiff();
+    // Build Bio-Overdrive barrier sphere & Target Lock ground ring
+    this._buildCombatRings();
+
     // RPG Level & Progression
     this.level = 1;
     this.xp = 0;
     this.xpToNext = 100;
-    this.stats = this.inventory.getStats(this.level);
+    this.stats = this._computeStats();
 
     this.maxHp = this.stats.maxHp;
     this.hp = this.maxHp;
     this.radiation = 0;
     this.isDead = false;
     this.uiModalOpen = false;
+    this.isMounted = false;
 
-    // Spawn inside Aegis Sanctuary Safe Lobby facing North
-    this.position = new THREE.Vector3(0, terrain.getHeight(0, 8.5), 8.5);
+    // Spawn inside Aegis Sanctuary facing North
+    this.position = new THREE.Vector3(0, terrain.getHeight(0, 11), 11);
     this.facingYaw = Math.PI;
     this.camYaw = 0;
     this.camPitch = 0.44;
-    this.camDistance = 9.2;
-    this.moveSpeed = 7.4;
+    this.camDistance = 9.5;
+    this.moveSpeed = 8.2;
 
     // Dodge-roll & i-frames
     this.dodgeTimer = 0;
-    this.dodgeDuration = 0.4;
-    this.dodgeIFrameEnd = 0.08;
+    this.dodgeDuration = 0.38;
+    this.dodgeIFrameEnd = 0.06;
     this.dodgeCooldown = 0;
     this.dodgeDir = new THREE.Vector3();
 
-    // Melee combat
+    // Snappy 3-hit directional melee combo
     this.attackTimer = 0;
+    this.attackDuration = 0.24;
     this.attackCooldown = 0;
-    this.comboStep = 0;
+    this.comboStep = 0; // 1, 2, 3
     this.comboResetTimer = 0;
+    this.hitStopTimer = 0;
     this.hitEnemyIds = new Set();
+    this.lockedEnemyId = null;
 
-    // Ranged Plasma Bolt (glowing elongated HDR core)
-    this.rangedCooldown = 0;
+    // 4 Active Abilities (always usable on cooldown; supercharged at >= 35% Radiation!)
+    this.abilities = {
+      dash: { cd: 0, baseCd: 5.0, label: 'DASH', key: '1' },
+      nova: { cd: 0, baseCd: 7.0, label: 'NOVA', key: '2' },
+      railgun: { cd: 0, baseCd: 2.4, label: 'RAIL', key: '3' },
+      overdrive: { cd: 0, baseCd: 12.0, label: 'SHIELD', key: '4' },
+    };
+
+    // Active ability runtime states
+    this.dashTimer = 0;
+    this.dashDir = new THREE.Vector3();
+    this.dashHitIds = new Set();
+    this.dashOvercharged = false;
+
+    this.novaTimer = 0;
+    this.novaOvercharged = false;
+    this.novaPendingHit = false;
+
+    this.overdriveTimer = 0;
+
+    // Piercing Railgun / Plasma Bolts
     this.bolts = [];
-    this.boltGeo = new THREE.SphereGeometry(0.24, 10, 10);
-    this.boltMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 2.4, 2.2) });
-
-    // Mutagen Surge ring
-    this.surgeRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.5, 0.95, 36),
-      new THREE.MeshBasicMaterial({
-        color: 0x9cff57,
-        transparent: true,
-        opacity: 0,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
-    this.surgeRing.rotation.x = -Math.PI / 2;
-    this.scene.add(this.surgeRing);
-    this.surgeTimer = 0;
-    this.surgePendingHit = false;
+    this.boltGeo = new THREE.SphereGeometry(0.26, 10, 10);
+    this.boltMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.8, 2.5, 2.4) });
+    this.boltSuperMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 2.8, 0.7) });
 
     // Level-up golden light pillar VFX
     this.levelUpPillar = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.15, 1.15, 7.2, 20, 1, true),
+      new THREE.CylinderGeometry(1.25, 1.25, 8.2, 20, 1, true),
       new THREE.MeshBasicMaterial({
         color: 0xffe26a,
         transparent: true,
@@ -101,8 +116,96 @@ export class Player {
     this.mesh.position.copy(this.position);
   }
 
+  _buildHoverSkiff() {
+    this.skiff = new THREE.Group();
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x35464a, metalness: 0.65, roughness: 0.3 });
+    const glowMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.55, 2.1, 2.0),
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+    });
+
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.16, 2.65), hullMat);
+    board.position.y = 0.28;
+    this.skiff.add(board);
+
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.9, 4), hullMat);
+    nose.rotation.x = Math.PI / 2;
+    nose.rotation.y = Math.PI / 4;
+    nose.position.set(0, 0.3, 1.55);
+    this.skiff.add(nose);
+
+    const thruster = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.72, 20), glowMat);
+    thruster.rotation.x = -Math.PI / 2;
+    thruster.position.y = 0.12;
+    this.skiff.add(thruster);
+
+    this.skiff.visible = false;
+    this.mesh.add(this.skiff);
+  }
+
+  _buildCombatRings() {
+    this.novaRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.5, 1.05, 36),
+      new THREE.MeshBasicMaterial({
+        color: 0x9cff57,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    this.novaRing.rotation.x = -Math.PI / 2;
+    this.scene.add(this.novaRing);
+
+    this.shieldBubble = new THREE.Mesh(
+      new THREE.SphereGeometry(1.38, 16, 12),
+      new THREE.MeshBasicMaterial({
+        color: 0x68fff0,
+        transparent: true,
+        opacity: 0,
+        wireframe: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    this.shieldBubble.position.y = 1.15;
+    this.mesh.add(this.shieldBubble);
+
+    this.lockRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.95, 1.18, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0xffd56e,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    this.lockRing.rotation.x = -Math.PI / 2;
+    this.lockRing.visible = false;
+    this.scene.add(this.lockRing);
+  }
+
+  _computeStats() {
+    const classMods = this.progression ? this.progression.getClassDef().mods : null;
+    const talentMods = this.progression ? this.progression.getTalentMods() : null;
+    const rankIndex = this.progression ? this.progression.getFactionRank().current.rank : 1;
+    return this.inventory.getStats(this.level, classMods, talentMods, rankIndex);
+  }
+
   get isInvulnerable() {
-    return this.dodgeTimer > this.dodgeIFrameEnd;
+    return this.dodgeTimer > this.dodgeIFrameEnd || this.dashTimer > 0;
+  }
+
+  get isOvercharged() {
+    return this.radiation >= 35;
+  }
+
+  get rangedCooldown() {
+    return this.abilities.railgun.cd;
   }
 
   setTouchMoveSource(touchMove) {
@@ -119,8 +222,8 @@ export class Player {
   }
 
   syncStatsAndVisuals() {
-    const prevMax = this.maxHp || 100;
-    this.stats = this.inventory.getStats(this.level);
+    const prevMax = this.maxHp || 120;
+    this.stats = this._computeStats();
     this.maxHp = this.stats.maxHp;
     if (this.maxHp > prevMax) {
       this.hp += this.maxHp - prevMax;
@@ -138,16 +241,26 @@ export class Player {
     this.meshParts.slashArc.material.color.setHex(this.stats.bladeColor);
   }
 
-  gainXp(amount) {
-    if (amount <= 0) return;
+  gainXp(rawAmount) {
+    if (rawAmount <= 0) return;
+    const stormMult = this.worldEvents?.stormActive && !this.terrain.isInSafeZone(this.position) ? 1.5 : 1.0;
+    const comboMult = this.progression ? this.progression.getComboXpMultiplier() : 1.0;
+    const lootMult = this.stats.lootMult || 1.0;
+    const amount = Math.round(rawAmount * stormMult * comboMult * lootMult);
+
     this.xp += amount;
-    this.hud.spawnFloatingText(this.position.clone().add(new THREE.Vector3(0, 2.5, 0)), `+${amount} XP`, '#ffe878');
+    const bonusTag = stormMult > 1 ? ' (STORM!)' : comboMult > 1 ? ` (${this.progression.killStreak}×)` : '';
+    this.hud.spawnFloatingText(
+      this.position.clone().add(new THREE.Vector3(0, 2.55, 0)),
+      `+${amount} XP${bonusTag}`,
+      '#ffe878',
+    );
 
     let leveled = false;
     while (this.xp >= this.xpToNext) {
       this.xp -= this.xpToNext;
       this.level += 1;
-      this.xpToNext = Math.round(100 * Math.pow(1.38, this.level - 1));
+      this.xpToNext = Math.round(100 * Math.pow(1.34, this.level - 1));
       this.syncStatsAndVisuals();
       this.hp = this.maxHp;
       this.radiation = Math.max(0, this.radiation - 30);
@@ -155,10 +268,14 @@ export class Player {
     }
 
     if (leveled) {
-      this.levelUpTimer = 1.4;
-      this.vfx?.spawnHealBurst(this.position, 0xffe46e, 28);
+      this.levelUpTimer = 1.5;
+      this.vfx?.spawnHealBurst(this.position, 0xffe46e, 30);
       this.sound.playLevelUp();
-      this.hud.showZoneBanner(`LEVEL UP — LV. ${this.level}`, 'Max HP & Combat Power Increased!', '#ffe475');
+      this.hud.showZoneBanner(
+        `LEVEL UP — LV. ${this.level}`,
+        '+1 Talent Point Unlocked! Press K or open SKILLS tab',
+        '#ffe475',
+      );
     }
   }
 
@@ -168,13 +285,97 @@ export class Player {
   }
 
   zoomBy(dDist) {
-    this.camDistance = THREE.MathUtils.clamp(this.camDistance + dDist, 5.5, 16);
+    this.camDistance = THREE.MathUtils.clamp(this.camDistance + dDist, 5.5, 18);
+  }
+
+  toggleMount() {
+    if (this.isDead || this.uiModalOpen) return;
+    this.isMounted = !this.isMounted;
+    this.skiff.visible = this.isMounted;
+    this.vfx?.spawnHealBurst(this.position, 0x68fff0, 12);
+    this.sound.playDodge();
+    this.hud.spawnFloatingText(
+      this.position.clone().add(new THREE.Vector3(0, 2.2, 0)),
+      this.isMounted ? 'HOVER-SKIFF ENGAGED' : 'DISMOUNTED',
+      '#7ef5ff',
+    );
+  }
+
+  dismount() {
+    if (!this.isMounted) return;
+    this.isMounted = false;
+    this.skiff.visible = false;
+  }
+
+  teleportTo(x, z, label = 'Fast Travel') {
+    if (this.isDead) return;
+    this.dismount();
+    this.position.set(x, this.terrain.getHeight(x, z), z);
+    this.facingYaw = Math.PI;
+    this.vfx?.spawnHealBurst(this.position, 0x68fff0, 26);
+    this.sound.playHeal();
+    this.hud.showZoneBanner('FAST TRAVEL', `Arrived at ${label}`, '#68fff0');
+  }
+
+  recallToLobby() {
+    this.teleportTo(0, 11, 'Aegis Sanctuary');
+  }
+
+  cycleTargetLock() {
+    const list = (this._lastEnemies || []).filter(
+      (e) => !e.isDead && e.position.distanceTo(this.position) <= 28,
+    );
+    if (list.length === 0) {
+      this.lockedEnemyId = null;
+      return;
+    }
+    list.sort((a, b) => a.position.distanceTo(this.position) - b.position.distanceTo(this.position));
+    const curIdx = list.findIndex((e) => e.id === this.lockedEnemyId);
+    const next = list[(curIdx + 1) % list.length];
+    this.lockedEnemyId = next.id;
+    this.hud.spawnFloatingText(
+      next.position.clone().add(new THREE.Vector3(0, 2.4, 0)),
+      'LOCKED',
+      '#ffd56e',
+    );
+  }
+
+  _findAimTarget(maxRange = 10) {
+    const list = this._lastEnemies || [];
+    if (this.lockedEnemyId) {
+      const locked = list.find((e) => e.id === this.lockedEnemyId && !e.isDead);
+      if (locked && locked.position.distanceTo(this.position) <= maxRange + 6) return locked;
+      this.lockedEnemyId = null;
+    }
+    let best = null;
+    let bestDist = maxRange;
+    for (const e of list) {
+      if (e.isDead) continue;
+      const d = e.position.distanceTo(this.position);
+      if (d < bestDist) {
+        bestDist = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  _applyLifesteal(dealt) {
+    if (dealt <= 0 || !this.stats.lifesteal || this.hp >= this.maxHp) return;
+    const heal = Math.max(1, Math.round(dealt * this.stats.lifesteal));
+    this.hp = Math.min(this.maxHp, this.hp + heal);
   }
 
   _bindInputs() {
     window.addEventListener('keydown', (e) => {
       const code = e.code;
       if (this.uiModalOpen) return;
+
+      if (code === 'Tab') {
+        e.preventDefault();
+        this.cycleTargetLock();
+        return;
+      }
 
       this.keys.add(code);
       if (this.isDead) {
@@ -184,10 +385,14 @@ export class Player {
 
       if (code === 'Space' || code === 'ShiftLeft') this.tryDodge();
       if (code === 'KeyJ') this.tryAttack();
-      if (code === 'KeyQ' || code === 'Digit3') this.tryMutagenSurge();
-      if (code === 'KeyR' || code === 'Digit4') this.tryRangedAttack();
-      if (code === 'Digit1') this.useQuickItem('bio_suture');
-      if (code === 'Digit2') this.useQuickItem('chelation_tonic');
+      if (code === 'Digit1') this.tryAbilityDash();
+      if (code === 'Digit2' || code === 'KeyQ') this.tryAbilityNova();
+      if (code === 'Digit3' || code === 'KeyR') this.tryAbilityRailgun();
+      if (code === 'Digit4') this.tryAbilityOverdrive();
+      if (code === 'Digit5') this.useQuickItem('bio_suture');
+      if (code === 'Digit6') this.useQuickItem('chelation_tonic');
+      if (code === 'KeyV') this.toggleMount();
+      if (code === 'KeyT') this.cycleTargetLock();
       if (code === 'KeyH') this.recallToLobby();
       if (code === 'KeyE' || code === 'KeyF') this.onActionKey?.('interact');
     });
@@ -207,7 +412,7 @@ export class Player {
     window.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'mouse' || this.uiModalOpen) return;
       const isGameCanvas =
-        (e.target?.tagName === 'CANVAS' && e.target.id !== 'minimap-canvas') ||
+        (e.target?.tagName === 'CANVAS' && e.target.id !== 'minimap-canvas' && e.target.id !== 'worldmap-canvas') ||
         Boolean(document.pointerLockElement);
       if (e.button === 2 || e.button === 1) {
         if (isGameCanvas) this.isDraggingOrbit = true;
@@ -256,30 +461,29 @@ export class Player {
 
   useQuickItem(itemId) {
     const res = this.inventory.useConsumable(itemId, this);
-    if (!res.ok) return false;
+    if (!res.ok) {
+      this.hud.spawnFloatingText(
+        this.position.clone().add(new THREE.Vector3(0, 2.2, 0)),
+        res.reason === 'Out of stock' ? 'OUT OF STOCK' : res.reason,
+        '#ff9e85',
+      );
+      return false;
+    }
     this.sound.playHeal();
     const vfxColor = res.def.radDelta < 0 ? 0x68fff0 : res.def.radDelta > 0 ? 0xa8ff57 : 0x7effaa;
     this.vfx?.spawnHealBurst(this.position, vfxColor, 18);
     const msg = res.def.radDelta < 0
       ? `-${Math.abs(res.def.radDelta)}% RAD  +${res.def.heal} HP`
       : res.def.radDelta > 0
-        ? `+${res.def.radDelta}% MUTAGEN`
+        ? `+${res.def.radDelta}% RAD`
         : `+${res.def.heal} HP`;
     this.hud.spawnFloatingText(this.position.clone().add(new THREE.Vector3(0, 2.3, 0)), msg, '#7ef5c4');
     return true;
   }
 
-  recallToLobby() {
-    if (this.isDead) return;
-    this.position.set(0, this.terrain.getHeight(0, 8.5), 8.5);
-    this.facingYaw = Math.PI;
-    this.vfx?.spawnHealBurst(this.position, 0x68fff0, 22);
-    this.sound.playHeal();
-    this.hud.showZoneBanner('SANCTUARY RECALL', 'Returned safely to Aegis Sanctuary', '#68fff0');
-  }
-
   tryDodge() {
     if (this.isDead || this.uiModalOpen || this.dodgeTimer > 0 || this.dodgeCooldown > 0) return;
+    this.dismount();
     const input = this._getMoveInputVector();
     if (input.lengthSq() > 0) {
       this.dodgeDir.copy(input).normalize();
@@ -288,71 +492,194 @@ export class Player {
     }
     this.facingYaw = Math.atan2(this.dodgeDir.x, this.dodgeDir.z);
     this.dodgeTimer = this.dodgeDuration;
-    this.dodgeCooldown = 0.8;
+    this.dodgeCooldown = 0.72;
     this.vfx?.spawnDust(this.position, 8, 0x8ea6a0);
     this.sound.playDodge();
   }
 
+  // Snappy 3-hit directional melee combo with soft target-snap & forward lunge
   tryAttack() {
-    if (this.isDead || this.uiModalOpen || this.attackCooldown > 0 || this.dodgeTimer > 0) return;
-    this.comboStep = this.comboResetTimer > 0 && this.comboStep === 1 ? 2 : 1;
-    this.comboResetTimer = 0.85;
-    this.attackTimer = 0.24;
-    this.attackCooldown = 0.34;
+    if (this.isDead || this.uiModalOpen || this.attackCooldown > 0 || this.dodgeTimer > 0 || this.dashTimer > 0) return;
+    this.dismount();
+
+    // Auto-orient toward nearby target or camera look direction so swings never feel stiff/misaligned
+    const target = this._findAimTarget(8.2);
+    if (target) {
+      const toT = target.position.clone().sub(this.position).setY(0);
+      if (toT.lengthSq() > 0.04) {
+        this.facingYaw = Math.atan2(toT.x, toT.z);
+      }
+    } else {
+      const moveDir = this._getMoveInputVector();
+      if (moveDir.lengthSq() > 0.05) {
+        this.facingYaw = Math.atan2(moveDir.x, moveDir.z);
+      } else {
+        // Align toward camera forward direction
+        this.facingYaw = Math.atan2(-Math.sin(this.camYaw), -Math.cos(this.camYaw));
+      }
+    }
+
+    this.comboStep = this.comboResetTimer > 0 ? (this.comboStep % 3) + 1 : 1;
+    this.comboResetTimer = 0.95;
+    const speedMult = this.overdriveTimer > 0 ? 0.78 : 1.0;
+    this.attackDuration = (this.comboStep === 3 ? 0.28 : 0.21) * speedMult;
+    this.attackTimer = this.attackDuration;
+    this.attackCooldown = (this.comboStep === 3 ? 0.36 : 0.26) * speedMult;
     this.hitEnemyIds.clear();
     this.sound.playSwing(this.comboStep);
   }
 
-  tryRangedAttack(enemies = null) {
-    if (this.isDead || this.uiModalOpen || this.rangedCooldown > 0 || this.dodgeTimer > 0) return;
-    this.rangedCooldown = 0.65;
-
-    // Soft target assist toward nearest living enemy in front within 20 units
-    let dir = new THREE.Vector3(Math.sin(this.facingYaw), 0, Math.cos(this.facingYaw));
-    const list = enemies || this._lastEnemies || [];
-    let bestEnemy = null;
-    let bestDist = 22;
-    for (const enemy of list) {
-      if (enemy.isDead) continue;
-      const toE = enemy.position.clone().sub(this.position).setY(0);
-      const d = toE.length();
-      if (d < bestDist && d > 0.5) {
-        bestDist = d;
-        bestEnemy = enemy;
-      }
+  // [1] Plasma Dash Slash — ALWAYS works on cooldown; supercharged at >= 35% Radiation
+  tryAbilityDash() {
+    if (this.isDead || this.uiModalOpen) return false;
+    const ab = this.abilities.dash;
+    if (ab.cd > 0) {
+      this.hud.spawnFloatingText(this.position.clone().add(new THREE.Vector3(0, 2.2, 0)), `DASH ${ab.cd.toFixed(1)}s`, '#9ec8c0');
+      return false;
     }
-    if (bestEnemy) {
-      dir = bestEnemy.position.clone().sub(this.position).setY(0).normalize();
-      this.facingYaw = Math.atan2(dir.x, dir.z);
+    this.dismount();
+    ab.cd = ab.baseCd * (1 - (this.stats.cdr || 0));
+
+    const target = this._findAimTarget(14);
+    if (target) {
+      this.dashDir.copy(target.position).sub(this.position).setY(0).normalize();
+    } else {
+      const move = this._getMoveInputVector();
+      if (move.lengthSq() > 0.05) this.dashDir.copy(move).normalize();
+      else this.dashDir.set(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw)).normalize();
+    }
+    this.facingYaw = Math.atan2(this.dashDir.x, this.dashDir.z);
+
+    this.dashOvercharged = this.radiation >= 35;
+    if (this.dashOvercharged) this.radiation = Math.max(0, this.radiation - 20);
+    const isStriker = this.progression?.classId === 'striker';
+    this.dashTimer = isStriker ? 0.30 : 0.24;
+    this.dashHitIds.clear();
+
+    this.vfx?.spawnHitSparks(this.position.clone().add(new THREE.Vector3(0, 1.1, 0)), this.dashOvercharged ? 0x9dff4a : 0x68fff0, true);
+    this.sound.playDodge();
+    this.sound.playSwing(2);
+    this.hud.spawnFloatingText(
+      this.position.clone().add(new THREE.Vector3(0, 2.4, 0)),
+      this.dashOvercharged ? '⚡ OVERCHARGED DASH!' : 'PLASMA DASH',
+      this.dashOvercharged ? '#b8ff4a' : '#7ef5ff',
+    );
+    return true;
+  }
+
+  // [2] Rad-Nova Shockwave — ALWAYS works on cooldown; supercharged at >= 35% Radiation
+  tryAbilityNova() {
+    if (this.isDead || this.uiModalOpen) return false;
+    const ab = this.abilities.nova;
+    if (ab.cd > 0) {
+      this.hud.spawnFloatingText(this.position.clone().add(new THREE.Vector3(0, 2.2, 0)), `NOVA ${ab.cd.toFixed(1)}s`, '#9ec8c0');
+      return false;
+    }
+    this.dismount();
+    ab.cd = ab.baseCd * (1 - (this.stats.cdr || 0));
+
+    this.novaOvercharged = this.radiation >= 35;
+    if (this.novaOvercharged) {
+      this.radiation = Math.max(0, this.radiation - 30);
+      const heal = Math.round(this.maxHp * 0.16);
+      this.hp = Math.min(this.maxHp, this.hp + heal);
+      this.hud.spawnFloatingText(this.position.clone().add(new THREE.Vector3(0, 2.5, 0)), `☢ RAD-NOVA +${heal} HP!`, '#a8ff4a');
+    } else {
+      this.hud.spawnFloatingText(this.position.clone().add(new THREE.Vector3(0, 2.4, 0)), 'RAD-NOVA!', '#7eff9e');
     }
 
-    const mesh = new THREE.Mesh(this.boltGeo, this.boltMat);
-    mesh.scale.set(0.75, 0.75, 2.3);
-    mesh.rotation.y = Math.atan2(dir.x, dir.z);
-    const startPos = this.position.clone().add(new THREE.Vector3(dir.x * 0.85, 1.35, dir.z * 0.85));
+    this.novaTimer = 0.45;
+    this.novaPendingHit = true;
+    this.vfx?.spawnSurgeBurst(this.position);
+    this.vfx?.addCameraShake(this.novaOvercharged ? 0.34 : 0.2);
+    this.sound.playSurge();
+    return true;
+  }
+
+  // Backwards-compatible alias for Touch button
+  tryMutagenSurge() {
+    return this.tryAbilityNova();
+  }
+
+  // [3] Arc Railgun Bolt — piercing high-velocity energy beam
+  tryAbilityRailgun(enemies = null) {
+    if (this.isDead || this.uiModalOpen) return false;
+    const ab = this.abilities.railgun;
+    if (ab.cd > 0) {
+      this.hud.spawnFloatingText(this.position.clone().add(new THREE.Vector3(0, 2.2, 0)), `RAIL ${ab.cd.toFixed(1)}s`, '#9ec8c0');
+      return false;
+    }
+    this.dismount();
+    ab.cd = ab.baseCd * (1 - (this.stats.cdr || 0));
+
+    const supercharged = this.radiation >= 35;
+    if (supercharged) this.radiation = Math.max(0, this.radiation - 15);
+
+    const target = this._findAimTarget(28);
+    let dir;
+    if (target) {
+      dir = target.position.clone().sub(this.position).setY(0).normalize();
+    } else {
+      dir = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw)).normalize();
+    }
+    this.facingYaw = Math.atan2(dir.x, dir.z);
+
+    const mesh = new THREE.Mesh(this.boltGeo, supercharged ? this.boltSuperMat : this.boltMat);
+    mesh.scale.set(supercharged ? 1.1 : 0.78, supercharged ? 1.1 : 0.78, supercharged ? 3.8 : 2.8);
+    mesh.rotation.y = this.facingYaw;
+    const startPos = this.position.clone().add(new THREE.Vector3(dir.x * 0.9, 1.35, dir.z * 0.9));
     mesh.position.copy(startPos);
     this.scene.add(mesh);
-    this.vfx?.spawnHitSparks(startPos, 0x7effe0, false);
-    this.bolts.push({ mesh, dir, life: 1.15 });
+
+    this.vfx?.spawnHitSparks(startPos, supercharged ? 0xa8ff4a : 0x7effe0, supercharged);
+    this.bolts.push({
+      mesh,
+      dir,
+      life: 1.25,
+      pierceLeft: supercharged ? 4 : 3,
+      hitIds: new Set(),
+      supercharged,
+    });
     this.sound.playRangedShot();
+    return true;
   }
 
-  tryMutagenSurge() {
-    if (this.isDead || this.uiModalOpen || this.radiation < 35 || this.surgeTimer > 0) return;
-    this.radiation = Math.max(0, this.radiation - 35);
-    const heal = Math.round(this.maxHp * 0.2);
+  // Backwards-compatible alias for Touch button
+  tryRangedAttack(enemies = null) {
+    return this.tryAbilityRailgun(enemies);
+  }
+
+  // [4] Bio-Overdrive Shield — 6s damage shield + speed boost + instant heal + rad purge
+  tryAbilityOverdrive() {
+    if (this.isDead || this.uiModalOpen) return false;
+    const ab = this.abilities.overdrive;
+    if (ab.cd > 0) {
+      this.hud.spawnFloatingText(this.position.clone().add(new THREE.Vector3(0, 2.2, 0)), `SHIELD ${ab.cd.toFixed(1)}s`, '#9ec8c0');
+      return false;
+    }
+    ab.cd = ab.baseCd * (1 - (this.stats.cdr || 0));
+
+    const isVanguard = this.progression?.classId === 'vanguard';
+    this.overdriveTimer = isVanguard ? 7.5 : 6.0;
+    const heal = Math.round(this.maxHp * (isVanguard ? 0.30 : 0.24));
     this.hp = Math.min(this.maxHp, this.hp + heal);
-    this.surgeTimer = 0.45;
-    this.surgePendingHit = true;
-    this.vfx?.spawnSurgeBurst(this.position);
-    this.sound.playSurge();
-    this.hud.spawnFloatingText(this.position.clone().add(new THREE.Vector3(0, 2.3, 0)), `+${heal} BIO-SURGE`, '#8eff6a');
+    this.radiation = Math.max(0, this.radiation - 28);
+
+    this.vfx?.spawnHealBurst(this.position, 0x68fff0, 26);
+    this.sound.playHeal();
+    this.hud.spawnFloatingText(
+      this.position.clone().add(new THREE.Vector3(0, 2.45, 0)),
+      `BIO-SHIELD +${heal} HP · -28% RAD`,
+      '#68fff0',
+    );
+    return true;
   }
 
-  _rollDamage(baseDamage) {
-    const radBonus = this.radiation >= 35 ? 1.2 : 1.0;
+  _rollDamage(baseDamage, isSkill = false) {
+    const radBonus = this.radiation >= 35 ? 1.18 : 1.0;
+    const skillMult = isSkill ? (this.stats.skillPower || 1.0) : 1.0;
     const isCrit = Math.random() * 100 < this.stats.crit;
-    const total = Math.round(baseDamage * radBonus * (isCrit ? 1.65 : 1.0));
+    const total = Math.round(baseDamage * radBonus * skillMult * (isCrit ? (this.stats.critMult || 1.65) : 1.0));
     return { total, isCrit };
   }
 
@@ -365,17 +692,23 @@ export class Player {
       return false;
     }
 
-    const mitigated = Math.max(3, Math.round(rawAmount - this.stats.def * 0.45));
+    this.dismount();
+    const shieldMult = this.overdriveTimer > 0 ? 0.62 : 1.0;
+    const mitigated = Math.max(3, Math.round((rawAmount - this.stats.def * 0.45) * shieldMult));
     this.hp = Math.max(0, this.hp - mitigated);
     this.sound.playPlayerHurt();
     this.vfx?.spawnHitSparks(this.position.clone().add(new THREE.Vector3(0, 1.3, 0)), 0xff5a5a, false);
     this.vfx?.addCameraShake(0.22);
     harvestSystem?.interrupt();
-    this.hud.spawnFloatingText(this.position.clone().add(new THREE.Vector3(0, 2.1, 0)), `-${mitigated}`, '#ff5e5e');
+    this.hud.spawnFloatingText(
+      this.position.clone().add(new THREE.Vector3(0, 2.1, 0)),
+      this.overdriveTimer > 0 ? `-${mitigated} (SHIELD)` : `-${mitigated}`,
+      '#ff5e5e',
+    );
 
     if (sourcePos) {
       const push = this.position.clone().sub(sourcePos).setY(0).normalize();
-      this.position.addScaledVector(push, 0.9);
+      this.position.addScaledVector(push, 0.8);
     }
 
     if (this.hp <= 0) {
@@ -391,24 +724,34 @@ export class Player {
     this.hp = this.maxHp;
     this.radiation = 0;
     this.isDead = false;
-    this.position.set(0, this.terrain.getHeight(0, 8.5), 8.5);
+    this.dismount();
+    this.position.set(0, this.terrain.getHeight(0, 11), 11);
     this.facingYaw = Math.PI;
     this.meshParts.rig.rotation.set(0, 0, 0);
     this.meshParts.rig.position.y = 0;
     this.vfx?.spawnHealBurst(this.position, 0x68fff0, 24);
     this.hud.setDeathVisible(false);
-    this.hud.showZoneBanner('REDEPLOYED', 'Aegis Sanctuary — Safe Lobby', '#68fff0');
+    this.hud.showZoneBanner('REDEPLOYED', 'Aegis Sanctuary — Safe Town', '#68fff0');
   }
 
   update(dt, enemies = []) {
     this._lastEnemies = enemies;
 
+    // Brief crunchy hit-stop on heavy finishers/crits
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+      dt *= 0.25;
+    }
+
     if (this.dodgeCooldown > 0) this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
     if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
-    if (this.rangedCooldown > 0) this.rangedCooldown = Math.max(0, this.rangedCooldown - dt);
     if (this.comboResetTimer > 0) this.comboResetTimer = Math.max(0, this.comboResetTimer - dt);
+    if (this.overdriveTimer > 0) this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
 
-    // Optional keyboard camera orbit (Arrow keys for trackpad users)
+    for (const ab of Object.values(this.abilities)) {
+      if (ab.cd > 0) ab.cd = Math.max(0, ab.cd - dt);
+    }
+
     if (!this.uiModalOpen) {
       if (this.keys.has('ArrowLeft')) this.orbitBy(2.1 * dt, 0);
       if (this.keys.has('ArrowRight')) this.orbitBy(-2.1 * dt, 0);
@@ -416,211 +759,301 @@ export class Player {
       if (this.keys.has('ArrowDown')) this.orbitBy(0, 1.4 * dt);
     }
 
-    // Movement & dodge-roll
+    // Target lock reticle indicator
+    const lockedEnemy = this.lockedEnemyId
+      ? enemies.find((e) => e.id === this.lockedEnemyId && !e.isDead && e.position.distanceTo(this.position) < 32)
+      : null;
+    if (lockedEnemy) {
+      this.lockRing.visible = true;
+      const sc = (lockedEnemy.radius || 0.8) * 1.15;
+      this.lockRing.scale.set(sc, sc, 1);
+      this.lockRing.position.set(lockedEnemy.position.x, lockedEnemy.position.y + 0.16, lockedEnemy.position.z);
+      this.lockRing.rotation.z += dt * 2.4;
+    } else {
+      this.lockedEnemyId = null;
+      this.lockRing.visible = false;
+    }
+
+    // Bio-Overdrive shield bubble visual
+    if (this.overdriveTimer > 0) {
+      this.shieldBubble.material.opacity = 0.24 + Math.sin(this.animTime * 4) * 0.08;
+      this.shieldBubble.rotation.y += dt * 1.8;
+    } else {
+      this.shieldBubble.material.opacity = 0;
+    }
+
+    // Movement, Dodge-Roll, or Plasma Dash Slash
     let speedFactor = 0;
     let rollArcY = 0;
     if (!this.isDead) {
-      if (this.dodgeTimer > 0) {
+      if (this.dashTimer > 0) {
+        this.dashTimer = Math.max(0, this.dashTimer - dt);
+        this.position.addScaledVector(this.dashDir, 34 * dt);
+        this.vfx?.spawnDodgeTrail(this.position, this.dashOvercharged ? 0xa8ff4a : 0x68fff0);
+
+        // Slash all enemies and exploding barrels along the dash path
+        const hitRad = this.dashOvercharged ? 3.8 : 3.0;
+        for (const enemy of enemies) {
+          if (enemy.isDead || this.dashHitIds.has(enemy.id)) continue;
+          if (enemy.position.distanceTo(this.position) <= hitRad + (enemy.radius || 0.7)) {
+            const mult = this.dashOvercharged ? 2.55 : 1.85;
+            const { total, isCrit } = this._rollDamage(this.stats.atk * mult, true);
+            enemy.takeDamage(total, this.position, 1.8, isCrit);
+            this._applyLifesteal(total);
+            this.vfx?.spawnHitSparks(enemy.position.clone().add(new THREE.Vector3(0, 1.2, 0)), this.dashOvercharged ? 0xa8ff4a : 0x68fff0, true);
+            this.sound.playHit(true);
+            this.dashHitIds.add(enemy.id);
+          }
+        }
+        this.interactiveProps?.checkBarrelHit(this.position, hitRad, enemies, this);
+      } else if (this.dodgeTimer > 0) {
         this.dodgeTimer = Math.max(0, this.dodgeTimer - dt);
-        this.position.addScaledVector(this.dodgeDir, 14.5 * dt);
+        this.position.addScaledVector(this.dodgeDir, 15.5 * dt);
         const rollProgress = 1 - this.dodgeTimer / this.dodgeDuration;
         this.meshParts.rig.rotation.x = rollProgress * Math.PI * 2;
-        // Lift pivot cleanly during forward tumble so body never clips underground
         rollArcY = Math.sin(rollProgress * Math.PI) * 1.15;
         this.vfx?.spawnDodgeTrail(this.position, this.stats.visorColor);
       } else {
         this.meshParts.rig.rotation.x = 0;
         const moveDir = this._getMoveInputVector();
         if (moveDir.lengthSq() > 0) {
-          const speed = this.attackTimer > 0 ? this.moveSpeed * 0.48 : this.moveSpeed;
+          const mountMult = this.isMounted ? 1.88 : 1.0;
+          const overdriveMult = this.overdriveTimer > 0 ? 1.22 : 1.0;
+          const baseSpd = this.moveSpeed * (this.stats.moveSpeedMult || 1) * mountMult * overdriveMult;
+          const speed = this.attackTimer > 0 ? baseSpd * 0.52 : baseSpd;
           this.position.addScaledVector(moveDir, speed * dt);
+
           const targetYaw = Math.atan2(moveDir.x, moveDir.z);
           let diff = targetYaw - this.facingYaw;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
-          this.facingYaw += diff * Math.min(1, dt * 14);
+          this.facingYaw += diff * Math.min(1, dt * 15);
           speedFactor = moveDir.length();
         }
       }
     }
 
     for (const mat of this.meshParts.bodyMats) {
-      mat.emissive?.setHex(this.isInvulnerable ? 0x2a8896 : 0x000000);
+      mat.emissive?.setHex(this.isInvulnerable ? 0x2a8896 : this.overdriveTimer > 0 ? 0x18524a : 0x000000);
     }
 
-    this.terrain.resolveObstacles(this.position, 0.55);
+    this.terrain.resolveObstacles(this.position, 0.58);
     this.position.y = this.terrain.getHeight(this.position.x, this.position.z);
     this.mesh.position.copy(this.position);
     this.mesh.rotation.y = this.facingYaw;
 
-    this.animTime += dt * (speedFactor > 0.05 ? 11.5 : 2.2);
-    const swing = speedFactor > 0.05 ? Math.sin(this.animTime) * 0.65 * Math.min(1, speedFactor) : 0;
+    this.animTime += dt * (speedFactor > 0.05 ? 12 : 2.3);
+    const swing = !this.isMounted && speedFactor > 0.05 ? Math.sin(this.animTime) * 0.65 * Math.min(1, speedFactor) : 0;
     this.meshParts.leftLeg.rotation.x = swing;
     this.meshParts.rightLeg.rotation.x = -swing;
-
-    if (this.meshParts.leftArm) {
-      this.meshParts.leftArm.rotation.x = -swing * 0.72;
-    }
+    if (this.meshParts.leftArm) this.meshParts.leftArm.rotation.x = -swing * 0.72;
     if (this.meshParts.cape) {
-      const targetCape = speedFactor > 0.05
-        ? 0.34 + Math.abs(Math.sin(this.animTime * 0.9)) * 0.22
-        : 0.06 + Math.sin(this.animTime * 1.1) * 0.04;
+      const targetCape = this.isMounted
+        ? 0.65
+        : speedFactor > 0.05
+          ? 0.34 + Math.abs(Math.sin(this.animTime * 0.9)) * 0.22
+          : 0.06 + Math.sin(this.animTime * 1.1) * 0.04;
       this.meshParts.cape.rotation.x = THREE.MathUtils.lerp(this.meshParts.cape.rotation.x, targetCape, Math.min(1, dt * 10));
     }
 
-    // Subtle idle breathing bob, running stride bounce, or dodge-roll lift
     if (this.isDead) {
       this.meshParts.rig.position.y = 0.35;
     } else if (this.dodgeTimer > 0) {
       this.meshParts.rig.position.y = rollArcY;
+    } else if (this.isMounted) {
+      this.meshParts.rig.position.y = 0.48 + Math.sin(this.animTime * 2.2) * 0.08;
+      this.skiff.position.y = Math.sin(this.animTime * 2.2) * 0.08;
     } else {
       this.meshParts.rig.position.y = speedFactor > 0.05
         ? Math.abs(Math.sin(this.animTime)) * 0.09
         : Math.sin(this.animTime * 1.1) * 0.025;
     }
 
-    // Footstep dust when running outside the paved sanctuary
-    if (speedFactor > 0.35 && this.dodgeTimer <= 0 && !this.terrain.isInSafeZone(this.position)) {
+    // Footstep / hover-skiff trail dust
+    if (speedFactor > 0.35 && this.dodgeTimer <= 0) {
       this.stepDustTimer -= dt;
       if (this.stepDustTimer <= 0) {
-        this.stepDustTimer = 0.24;
-        this.vfx?.spawnDust(this.position, 2, 0x878d7d);
+        this.stepDustTimer = this.isMounted ? 0.09 : 0.24;
+        this.vfx?.spawnDust(this.position, this.isMounted ? 3 : 2, this.isMounted ? 0x68fff0 : 0x878d7d);
       }
     }
 
-    // Melee cleave hits all enemies inside forward arc (plus point-blank overlap)
+    // Snappy 3-Hit Melee Combo with forward step lunge & cleave
     if (this.attackTimer > 0) {
       this.attackTimer = Math.max(0, this.attackTimer - dt);
-      const t = 1 - this.attackTimer / 0.24;
-      const dirSign = this.comboStep === 1 ? 1 : -1;
-      this.meshParts.weaponPivot.rotation.y = dirSign * (-1.3 + t * 2.6);
-      this.meshParts.slashArc.material.opacity = Math.sin(t * Math.PI) * 0.78;
+      const t = 1 - this.attackTimer / Math.max(0.01, this.attackDuration);
+      const dirSign = this.comboStep === 2 ? -1 : 1;
+
+      // Subtle forward step-in lunge during early swing for crisp action feel
+      if (t < 0.45) {
+        const lungeSpd = this.comboStep === 3 ? 6.5 : 3.8;
+        this.position.x += Math.sin(this.facingYaw) * lungeSpd * dt;
+        this.position.z += Math.cos(this.facingYaw) * lungeSpd * dt;
+      }
+
+      if (this.comboStep === 3) {
+        // 3rd Hit Heavy Spin Cleave!
+        this.meshParts.weaponPivot.rotation.y = -2.2 + t * 5.2;
+        this.meshParts.slashArc.scale.setScalar(1.38);
+      } else {
+        this.meshParts.weaponPivot.rotation.y = dirSign * (-1.35 + t * 2.75);
+        this.meshParts.slashArc.scale.setScalar(1.08);
+      }
+      this.meshParts.slashArc.material.opacity = Math.sin(t * Math.PI) * 0.86;
       this.meshParts.slashArc.rotation.z = dirSign * (t - 0.5);
 
-      if (t > 0.25) {
+      if (t > 0.22) {
         const forward = new THREE.Vector3(Math.sin(this.facingYaw), 0, Math.cos(this.facingYaw));
+        const isVanguard = this.progression?.classId === 'vanguard';
+        const baseReach = (this.comboStep === 3 ? 4.3 : 3.6) + (isVanguard ? 0.55 : 0);
+        const arcDotMin = this.comboStep === 3 ? -0.45 : 0.0;
+
         for (const enemy of enemies) {
           if (enemy.isDead || this.hitEnemyIds.has(enemy.id)) continue;
           const toEnemy = enemy.position.clone().sub(this.position).setY(0);
           const dist = toEnemy.length();
-          const hitReach = 3.2 + (enemy.radius || 0.7);
-          if (dist < hitReach && (dist < 1.25 || toEnemy.normalize().dot(forward) > 0.1)) {
-            const base = this.comboStep === 2 ? this.stats.atk * 1.35 : this.stats.atk;
-            const { total, isCrit } = this._rollDamage(base);
-            enemy.takeDamage(total, this.position, 1.15, isCrit);
+          const hitReach = baseReach + (enemy.radius || 0.7);
+          if (dist < hitReach && (dist < 1.55 || toEnemy.normalize().dot(forward) > arcDotMin)) {
+            const comboMult = this.comboStep === 3 ? 1.62 : this.comboStep === 2 ? 1.2 : 1.0;
+            const { total, isCrit } = this._rollDamage(this.stats.atk * comboMult, false);
+            enemy.takeDamage(total, this.position, this.comboStep === 3 ? 2.1 : 1.15, isCrit);
+            this._applyLifesteal(total);
             const hitPos = enemy.position.clone().add(new THREE.Vector3(0, 1.25 * (enemy.meshParts?.scale || 1), 0));
-            this.vfx?.spawnHitSparks(hitPos, isCrit ? 0xffa64d : this.stats.bladeColor, isCrit);
-            this.sound.playHit(isCrit);
+            this.vfx?.spawnHitSparks(hitPos, isCrit ? 0xffa64d : this.stats.bladeColor, isCrit || this.comboStep === 3);
+            this.sound.playHit(isCrit || this.comboStep === 3);
+            if (this.comboStep === 3 || isCrit) {
+              this.hitStopTimer = 0.038;
+              this.vfx?.addCameraShake(this.comboStep === 3 ? 0.18 : 0.1);
+            }
             this.hitEnemyIds.add(enemy.id);
           }
         }
+        // Check exploding rad barrels in front of melee swing
+        const strikePt = this.position.clone().addScaledVector(forward, 2.2);
+        this.interactiveProps?.checkBarrelHit(strikePt, 2.2, enemies, this);
       }
     } else {
       this.meshParts.weaponPivot.rotation.y = THREE.MathUtils.lerp(this.meshParts.weaponPivot.rotation.y, 0, dt * 12);
       this.meshParts.slashArc.material.opacity = 0;
     }
 
-    // Update ranged plasma bolts (with enemy AND wall/obstacle collision)
+    // Update Piercing Arc Railgun Bolts
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i];
       b.life -= dt;
-      b.mesh.position.addScaledVector(b.dir, 26 * dt);
-      b.mesh.position.y = this.terrain.getHeight(b.mesh.position.x, b.mesh.position.z) + 1.25;
-      this.vfx?.spawnBoltTrail(b.mesh.position, 0x7effe0);
+      b.mesh.position.addScaledVector(b.dir, (b.supercharged ? 38 : 32) * dt);
+      b.mesh.position.y = this.terrain.getHeight(b.mesh.position.x, b.mesh.position.z) + 1.3;
+      this.vfx?.spawnBoltTrail(b.mesh.position, b.supercharged ? 0xa8ff4a : 0x7effe0);
 
-      let hit = false;
+      let destroyed = false;
       for (const enemy of enemies) {
-        if (enemy.isDead) continue;
+        if (enemy.isDead || b.hitIds.has(enemy.id)) continue;
         const dx = b.mesh.position.x - enemy.position.x;
         const dz = b.mesh.position.z - enemy.position.z;
-        const rad = (enemy.radius || 0.85) + 0.65;
+        const rad = (enemy.radius || 0.85) + (b.supercharged ? 0.95 : 0.72);
         if (dx * dx + dz * dz < rad * rad) {
-          const { total, isCrit } = this._rollDamage(this.stats.rangedAtk);
-          enemy.takeDamage(total, this.position, 0.55, isCrit);
-          this.vfx?.spawnHitSparks(b.mesh.position, isCrit ? 0xffa64d : 0x7effe0, isCrit);
+          const dmgMult = b.supercharged ? 2.1 : 1.5;
+          const { total, isCrit } = this._rollDamage(this.stats.rangedAtk * dmgMult, true);
+          enemy.takeDamage(total, this.position, 0.75, isCrit);
+          this._applyLifesteal(total);
+          this.vfx?.spawnHitSparks(b.mesh.position, b.supercharged ? 0xa8ff4a : 0x7effe0, isCrit || b.supercharged);
           this.sound.playHit(isCrit);
-          hit = true;
-          break;
+          b.hitIds.add(enemy.id);
+          b.pierceLeft--;
+          if (b.pierceLeft <= 0) {
+            destroyed = true;
+            break;
+          }
         }
       }
 
-      if (!hit && this.terrain.isPointBlocked?.(b.mesh.position.x, b.mesh.position.z, 0.22)) {
-        this.vfx?.spawnHitSparks(b.mesh.position, 0x7effe0, false);
-        hit = true;
+      if (this.interactiveProps?.checkBarrelHit(b.mesh.position, 0.9, enemies, this)) {
+        destroyed = true;
       }
 
-      if (hit || b.life <= 0) {
+      if (!destroyed && this.terrain.isPointBlocked?.(b.mesh.position.x, b.mesh.position.z, 0.25)) {
+        this.vfx?.spawnHitSparks(b.mesh.position, 0x7effe0, false);
+        destroyed = true;
+      }
+
+      if (destroyed || b.life <= 0) {
         this.scene.remove(b.mesh);
         this.bolts.splice(i, 1);
       }
     }
 
-    // Mutagen Surge AoE shockwave
-    if (this.surgeTimer > 0) {
-      this.surgeTimer = Math.max(0, this.surgeTimer - dt);
-      const p = 1 - this.surgeTimer / 0.45;
-      const scale = 1 + p * 7.2;
-      this.surgeRing.position.set(this.position.x, this.position.y + 0.35, this.position.z);
-      this.surgeRing.scale.set(scale, scale, 1);
-      this.surgeRing.material.opacity = (1 - p) * 0.85;
+    // Rad-Nova AoE shockwave
+    if (this.novaTimer > 0) {
+      this.novaTimer = Math.max(0, this.novaTimer - dt);
+      const p = 1 - this.novaTimer / 0.45;
+      const maxScale = this.novaOvercharged ? 11.2 : 7.8;
+      const scale = 1 + p * maxScale;
+      this.novaRing.position.set(this.position.x, this.position.y + 0.35, this.position.z);
+      this.novaRing.scale.set(scale, scale, 1);
+      this.novaRing.material.color.setHex(this.novaOvercharged ? 0xc2ff3d : 0x7eff9e);
+      this.novaRing.material.opacity = (1 - p) * 0.88;
 
-      if (this.surgePendingHit) {
+      if (this.novaPendingHit) {
+        const hitR = this.novaOvercharged ? 10.5 : 7.2;
+        const dmgMult = this.novaOvercharged ? 2.75 : 1.9;
         for (const enemy of enemies) {
           if (enemy.isDead) continue;
-          if (enemy.position.distanceTo(this.position) <= 6.8 + (enemy.radius || 0.7)) {
-            const { total, isCrit } = this._rollDamage(this.stats.atk * 1.9);
-            enemy.takeDamage(total, this.position, 2.2, isCrit);
+          if (enemy.position.distanceTo(this.position) <= hitR + (enemy.radius || 0.7)) {
+            const { total, isCrit } = this._rollDamage(this.stats.atk * dmgMult, true);
+            enemy.takeDamage(total, this.position, 2.5, isCrit);
+            this._applyLifesteal(total);
             this.vfx?.spawnHitSparks(enemy.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x9cff57, true);
             this.sound.playHit(true);
           }
         }
-        this.surgePendingHit = false;
+        this.interactiveProps?.checkBarrelHit(this.position, hitR, enemies, this);
+        this.novaPendingHit = false;
       }
     } else {
-      this.surgeRing.material.opacity = 0;
+      this.novaRing.material.opacity = 0;
     }
 
     // Level-up VFX pillar
     if (this.levelUpTimer > 0) {
       this.levelUpTimer = Math.max(0, this.levelUpTimer - dt);
-      this.levelUpPillar.position.set(this.position.x, this.position.y + 3.2, this.position.z);
+      this.levelUpPillar.position.set(this.position.x, this.position.y + 3.4, this.position.z);
       this.levelUpPillar.rotation.y += dt * 3;
-      this.levelUpPillar.material.opacity = (this.levelUpTimer / 1.4) * 0.45;
+      this.levelUpPillar.material.opacity = (this.levelUpTimer / 1.5) * 0.48;
     } else {
       this.levelUpPillar.material.opacity = 0;
     }
 
-    // Safe Lobby regeneration vs Radiation hazard
+    // Safe Zone regeneration vs Ambient + Hotspot + Storm Radiation
     const inSafe = this.terrain.isInSafeZone(this.position);
-    const rawRadRate = this.terrain.getRadiationRate(this.position);
+    const stormActive = Boolean(this.worldEvents?.stormActive);
+    const rawRadRate = this.terrain.getRadiationRate(this.position, stormActive);
     const effectiveRadRate = rawRadRate * (1 - this.stats.radRes / 100);
 
     if (!this.isDead) {
       if (inSafe) {
-        this.hp = Math.min(this.maxHp, this.hp + 12 * dt);
-        this.radiation = Math.max(0, this.radiation - 18 * dt);
+        this.hp = Math.min(this.maxHp, this.hp + 18 * dt);
+        this.radiation = Math.max(0, this.radiation - 24 * dt);
       } else if (effectiveRadRate > 0) {
         this.radiation = Math.min(100, this.radiation + effectiveRadRate * dt);
         this.geigerTimer -= dt;
         if (this.geigerTimer <= 0) {
           this.sound.playGeigerClick();
-          this.geigerTimer = Math.max(0.08, 0.38 - effectiveRadRate * 0.012);
+          this.geigerTimer = Math.max(0.07, 0.55 - effectiveRadRate * 0.022);
         }
-      } else {
-        this.radiation = Math.max(0, this.radiation - 2.2 * dt);
       }
 
       if (this.radiation >= 100) {
-        this.hp = Math.max(0, this.hp - 9 * dt);
+        this.hp = Math.max(0, this.hp - 10 * dt);
         if (this.hp <= 0) {
           this.isDead = true;
           this.meshParts.rig.rotation.z = Math.PI / 2;
+          this.meshParts.rig.position.y = 0.35;
           this.hud.setDeathVisible(true);
         }
       }
     }
 
-    // Smooth third-person orbit camera + impact camera shake
+    // Smooth third-person orbit camera + impact shake
     const horiz = Math.cos(this.camPitch) * this.camDistance;
     const vert = Math.sin(this.camPitch) * this.camDistance;
     const desiredCamPos = new THREE.Vector3(
@@ -628,7 +1061,7 @@ export class Player {
       this.position.y + 1.9 + vert,
       this.position.z + Math.cos(this.camYaw) * horiz,
     );
-    const groundCam = this.terrain.getHeight(desiredCamPos.x, desiredCamPos.z) + 0.8;
+    const groundCam = this.terrain.getHeight(desiredCamPos.x, desiredCamPos.z) + 0.9;
     desiredCamPos.y = Math.max(desiredCamPos.y, groundCam);
 
     this.camera.position.lerp(desiredCamPos, Math.min(1, dt * 12));
@@ -658,7 +1091,7 @@ export class Player {
     if (typeof data.xp === 'number') this.xp = Math.max(0, data.xp);
     if (typeof data.xpToNext === 'number') this.xpToNext = Math.max(50, data.xpToNext);
     this.syncStatsAndVisuals();
-    if (typeof data.hp === 'number') this.hp = Math.min(this.maxHp, Math.max(10, data.hp));
+    if (typeof data.hp === 'number') this.hp = Math.min(this.maxHp, Math.max(15, data.hp));
     if (typeof data.radiation === 'number') this.radiation = Math.max(0, Math.min(100, data.radiation));
     if (typeof data.x === 'number' && typeof data.z === 'number') {
       this.position.set(data.x, this.terrain.getHeight(data.x, data.z), data.z);

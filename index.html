@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta id="vp-meta" name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Ashline: Isotope Basin — Wasteland Action RPG</title>
+  <title>Ashline: Isotope Basin v3.0 — Radioactive Action MMORPG</title>
   <script type="importmap">
     {
       "imports": {
@@ -33,77 +33,81 @@
       overflow: hidden;
       overscroll-behavior: none;
       touch-action: manipulation;
-      background: #0d1517;
+      background: #121712;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       color: #e6efe9;
       -webkit-text-size-adjust: 100%;
     }
     canvas { position: fixed; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; touch-action: none; }
     .touch-btn span { pointer-events: none; }
-    .menu-pill, .hot-slot, .ui-btn, .tab-btn, #modal-close, #touch-toggle, #gfx-toggle, #respawn-btn, .gfx-preset-btn, .gfx-seg-btn {
+    button { -webkit-appearance: none; appearance: none; }
+    button, .hot-slot, .ui-btn, .tab-btn, #modal-close, #worldmap-close, #touch-toggle, #gfx-toggle, #respawn-btn, .gfx-preset-btn, .gfx-seg-btn, .wp-btn {
       touch-action: manipulation;
     }
 
+    #rad-vignette {
+      position: fixed; inset: 0; z-index: 5; pointer-events: none;
+      box-shadow: inset 0 0 110px rgba(155, 255, 50, 0);
+      transition: box-shadow 0.2s ease;
+    }
     #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
 
     .panel {
-      position: absolute;
-      background: linear-gradient(160deg, rgba(12, 22, 26, 0.84), rgba(8, 14, 17, 0.78));
-      border: 1px solid rgba(110, 235, 205, 0.30);
-      border-radius: 9px;
-      padding: 9px 12px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(160, 255, 230, 0.08);
+      background: linear-gradient(160deg, rgba(14, 22, 18, 0.88), rgba(9, 14, 12, 0.82));
+      border: 1px solid rgba(135, 230, 145, 0.30);
+      border-radius: 10px;
+      padding: 8px 11px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(190, 255, 165, 0.08);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
     }
 
-    /* Top-left HUD stack prevents vitals & quest-tracker from ever overlapping */
+    /* ============ TOP-LEFT: UNIT FRAME + COLLAPSIBLE QUEST TRACKER ============ */
     #top-left-stack {
       position: absolute;
-      top: calc(12px + env(safe-area-inset-top));
-      left: calc(12px + env(safe-area-inset-left));
+      top: calc(10px + env(safe-area-inset-top));
+      left: calc(10px + env(safe-area-inset-left));
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 7px;
+      z-index: 14;
       pointer-events: none;
+      width: min(264px, 40vw);
     }
-    #top-left-stack .panel {
-      position: relative;
-      top: auto;
-      left: auto;
-    }
-
-    /* Player Unit Frame (top-left) */
-    #vitals {
-      width: 270px;
-    }
+    #vitals { width: 100%; }
     .vitals-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
-      margin-bottom: 7px;
-      font-size: 11px;
+      gap: 5px;
+      margin-bottom: 6px;
+      font-size: 10px;
     }
-    .vitals-left { display: flex; align-items: center; gap: 6px; }
+    .vitals-left { display: flex; align-items: center; gap: 5px; min-width: 0; }
     #level-badge {
-      background: linear-gradient(135deg, #2d665e, #1a3a3a);
-      border: 1px solid #68fff0;
-      color: #b4fff7;
+      background: linear-gradient(135deg, #2e5e3d, #1a3324);
+      border: 1px solid #9eff57;
+      color: #d6ffae;
       font-weight: 700;
-      padding: 2px 6px;
+      padding: 2px 5px;
       border-radius: 4px;
-      font-size: 11px;
-      box-shadow: 0 0 10px rgba(104, 255, 240, 0.2);
+      font-size: 10px;
+      white-space: nowrap;
+    }
+    #class-badge {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: #68fff0;
+      white-space: nowrap;
     }
     .zone-pill {
-      font-size: 10px;
-      padding: 2px 6px;
+      font-size: 9px;
+      padding: 2px 5px;
       border-radius: 4px;
-      background: rgba(255, 175, 80, 0.16);
-      border: 1px solid rgba(255, 180, 90, 0.45);
-      color: #ffd591;
-      max-width: 120px;
+      background: rgba(185, 235, 65, 0.16);
+      border: 1px solid rgba(185, 235, 65, 0.45);
+      color: #d8ff8a;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -113,210 +117,316 @@
       border-color: rgba(104, 255, 240, 0.65);
       color: #7effef;
     }
-    #shards-text { color: #ffe575; font-weight: 700; font-size: 12px; text-shadow: 0 0 8px rgba(255, 229, 117, 0.35); }
+    #shards-text { color: #ffe575; font-weight: 700; font-size: 11px; white-space: nowrap; }
 
-    .bar-row { margin-bottom: 6px; }
+    .bar-row { margin-bottom: 5px; }
     .bar-row:last-child { margin-bottom: 0; }
-    .bar-label { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: 0.05em; margin-bottom: 3px; color: #b5cfc5; }
-    .bar-track { position: relative; height: 10px; background: rgba(255, 255, 255, 0.1); border-radius: 3px; overflow: hidden; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45); }
+    .bar-label { display: flex; justify-content: space-between; align-items: center; font-size: 9px; letter-spacing: 0.04em; margin-bottom: 2px; color: #bad2c2; }
+    .bar-track { position: relative; height: 9px; background: rgba(255, 255, 255, 0.1); border-radius: 3px; overflow: hidden; }
     .bar-fill { height: 100%; width: 100%; transition: width 0.08s linear; }
-    #hp-fill { background: linear-gradient(90deg, #b82f2f, #f26852); box-shadow: 0 0 8px rgba(242, 104, 82, 0.4); }
-    #rad-fill { background: linear-gradient(90deg, #28b566, #bdff4a); width: 0%; box-shadow: 0 0 8px rgba(189, 255, 74, 0.4); }
-    #rad-threshold { position: absolute; left: 35%; top: 0; bottom: 0; width: 2px; background: rgba(255, 255, 255, 0.78); }
-    #xp-track { height: 5px; margin-top: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 3px; overflow: hidden; }
-    #xp-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #d69c2f, #ffe875); }
-    #rad-status { font-size: 10px; margin-top: 4px; color: #8be69f; min-height: 13px; }
+    #hp-fill { background: linear-gradient(90deg, #b82f2f, #f26852); }
+    #rad-fill { background: linear-gradient(90deg, #42b838, #c8ff3d); width: 0%; }
+    #rad-threshold { position: absolute; left: 35%; top: 0; bottom: 0; width: 2px; background: rgba(255, 255, 255, 0.85); }
+
+    .geiger-row { display: flex; align-items: center; gap: 5px; }
+    .geiger-led {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #4e6b58; display: inline-block;
+    }
+    .geiger-led.charged { background: #b8ff3d; box-shadow: 0 0 8px #b8ff3d; }
+    .geiger-led.hot { background: #ffb84d; box-shadow: 0 0 8px #ffb84d; }
+    .geiger-led.danger { background: #ff4a4a; box-shadow: 0 0 10px #ff4a4a; }
+
+    #rad-status { font-size: 9px; margin-top: 3px; color: #b6d496; min-height: 12px; }
     #rad-status.safe { color: #75fff0; }
+    #rad-status.overcharge { color: #c4ff4d; font-weight: 700; }
+    #rad-status.warn { color: #ffd46b; }
     #rad-status.danger { color: #ff6b6b; font-weight: 700; }
 
-    /* Active Quest Tracker (stacked cleanly below vitals) */
+    /* Collapsible Quest Tracker */
     #quest-tracker {
-      width: 248px;
-      font-size: 11px;
-      line-height: 1.45;
-    }
-    .qt-title { color: #ffe27a; font-weight: 700; font-size: 10px; letter-spacing: 0.08em; margin-bottom: 4px; }
-    .qt-obj { color: #d1e3da; font-size: 11px; }
-    .qt-obj.done { color: #77f29d; text-decoration: line-through; opacity: 0.85; }
-    .qt-ready { color: #7effef; font-weight: 700; margin-top: 4px; font-size: 10px; }
-
-    /* Top Center MMORPG Menu Bar */
-    #top-menu {
-      position: absolute;
-      top: calc(12px + env(safe-area-inset-top));
-      left: 50%;
-      transform: translateX(-50%);
-      display: flex;
-      gap: 6px;
+      width: 100%;
+      font-size: 10px;
+      line-height: 1.4;
       pointer-events: auto;
-      z-index: 15;
     }
-    .menu-pill {
-      background: linear-gradient(180deg, rgba(16, 29, 32, 0.88), rgba(10, 18, 21, 0.84));
-      border: 1px solid rgba(115, 232, 200, 0.38);
-      color: #dff7ef;
-      border-radius: 7px;
-      padding: 6px 11px;
+    .qt-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #ffe27a;
+      font-weight: 700;
+      font-size: 9px;
+      letter-spacing: 0.08em;
+    }
+    #quest-collapse-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(150, 225, 175, 0.35);
+      color: #dff5e6;
+      border-radius: 4px;
+      width: 18px;
+      height: 18px;
       font-family: inherit;
       font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.06em;
+      line-height: 1;
       cursor: pointer;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-      transition: background 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
     }
-    .menu-pill:hover { background: rgba(34, 74, 70, 0.88); border-color: rgba(120, 255, 228, 0.72); }
-    .menu-pill:active { transform: scale(0.95); background: rgba(50, 120, 105, 0.8); }
+    #quest-tracker-body { margin-top: 4px; }
+    .qt-sub-title { color: #fff3b8; font-weight: 700; margin-bottom: 2px; }
+    .qt-obj { color: #cfe2d4; }
+    .qt-obj.done { color: #77f29d; text-decoration: line-through; opacity: 0.8; }
+    .qt-ready { color: #7effef; font-weight: 700; margin-top: 3px; font-size: 9px; }
 
-    /* Live Circular Minimap (top-right) */
-    #minimap-wrap {
+    /* ============ TOP-CENTER: NON-OVERLAPPING FLEX STACK (BOSS + EVENTS + ZONE BANNER) ============ */
+    #top-center-stack {
       position: absolute;
-      top: calc(12px + env(safe-area-inset-top));
-      right: calc(12px + env(safe-area-inset-right));
+      top: calc(10px + env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 6px;
-      z-index: 14;
+      width: min(420px, calc(100vw - 320px));
+      pointer-events: none;
+      z-index: 12;
+    }
+    #boss-bar {
+      width: 100%;
+      display: none;
+      text-align: center;
+      background: rgba(18, 9, 26, 0.85);
+      border: 1px solid rgba(210, 115, 255, 0.55);
+      border-radius: 8px;
+      padding: 6px 10px;
+    }
+    #boss-name { font-size: 10px; font-weight: 700; letter-spacing: 0.1em; color: #e29cff; margin-bottom: 3px; }
+    #boss-track { height: 13px; background: rgba(10, 5, 16, 0.9); border: 1px solid #d06cff; border-radius: 4px; overflow: hidden; position: relative; }
+    #boss-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #8c2be2, #e05cff); transition: width 0.08s linear; }
+    #boss-hp-text { position: absolute; inset: 0; font-size: 9px; line-height: 13px; color: #fff; text-shadow: 0 1px 2px #000; }
+
+    #status-pills-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 5px;
+    }
+    .status-pill {
+      display: none;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      backdrop-filter: blur(6px);
+    }
+    #storm-pill { background: rgba(45, 72, 18, 0.9); border: 1px solid #b8ff3d; color: #dcff85; }
+    #event-pill { background: rgba(56, 42, 12, 0.9); border: 1px solid #ffd56e; color: #ffe99e; }
+    #combo-pill { background: rgba(68, 28, 12, 0.9); border: 1px solid #ff944d; color: #ffd0a6; }
+
+    #zone-banner {
+      text-align: center;
+      padding: 7px 22px;
+      border-radius: 8px;
+      background: linear-gradient(90deg, rgba(10, 18, 14, 0), rgba(12, 22, 16, 0.9), rgba(10, 18, 14, 0));
+      border-top: 1px solid rgba(155, 245, 130, 0.45);
+      border-bottom: 1px solid rgba(155, 245, 130, 0.45);
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      max-width: 100%;
+    }
+    #zone-banner.visible { opacity: 1; transform: translateY(0); }
+    #zone-banner-title { font-size: 15px; font-weight: 700; letter-spacing: 0.14em; }
+    #zone-banner-sub { font-size: 10px; color: #d1e3d4; margin-top: 2px; }
+
+    /* ============ TOP-RIGHT: MINIMAP + COMPACT UTILITY PILLS ============ */
+    #minimap-wrap {
+      position: absolute;
+      top: calc(10px + env(safe-area-inset-top));
+      right: calc(10px + env(safe-area-inset-right));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      z-index: 15;
     }
     #minimap-canvas {
-      width: 132px;
-      height: 132px;
+      position: relative;
+      inset: auto;
+      z-index: auto;
+      width: 124px;
+      height: 124px;
       border-radius: 50%;
-      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.55), 0 0 14px rgba(88, 245, 220, 0.14);
+      cursor: pointer;
+      pointer-events: auto;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), 0 0 14px rgba(140, 245, 100, 0.14);
     }
     .mini-pill-row {
       display: flex;
+      gap: 4px;
+      pointer-events: auto;
+      justify-content: center;
+    }
+    .mini-btn {
+      position: relative;
+      background: rgba(12, 22, 18, 0.88);
+      border: 1px solid rgba(135, 230, 155, 0.4);
+      color: #d6f5de;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-family: inherit;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .mini-btn:hover { background: rgba(34, 72, 54, 0.92); border-color: #9eff57; }
+    #gfx-toggle { border-color: rgba(110, 235, 255, 0.45); color: #9ef4ff; }
+    #talent-dot {
+      display: none;
+      margin-left: 3px;
+      background: #ffb84d;
+      color: #161612;
+      border-radius: 999px;
+      padding: 0 4px;
+      font-size: 8px;
+      font-weight: 900;
+    }
+    #fps-badge {
+      display: none;
+      background: rgba(10, 20, 16, 0.86);
+      border: 1px solid rgba(130, 245, 145, 0.45);
+      color: #9dff85;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 9px;
+      font-weight: 700;
+    }
+
+    /* ============ BOTTOM-LEFT: COLLAPSIBLE CONTROLS HINT ============ */
+    #controls-wrap {
+      position: absolute;
+      bottom: calc(12px + env(safe-area-inset-bottom));
+      left: calc(12px + env(safe-area-inset-left));
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
       gap: 5px;
+      z-index: 14;
       pointer-events: auto;
     }
-    #touch-toggle, #gfx-toggle {
-      pointer-events: auto;
-      background: rgba(12, 22, 25, 0.84);
-      border: 1px solid rgba(120, 230, 195, 0.38);
-      color: #c2efe0;
-      border-radius: 999px;
+    #controls-toggle {
+      background: rgba(12, 22, 18, 0.84);
+      border: 1px solid rgba(135, 225, 165, 0.38);
+      color: #c2e5cb;
+      border-radius: 6px;
       padding: 4px 9px;
       font-family: inherit;
       font-size: 9px;
       font-weight: 700;
-      letter-spacing: 0.06em;
       cursor: pointer;
     }
-    #gfx-toggle {
-      border-color: rgba(110, 235, 255, 0.45);
-      color: #9ef4ff;
-    }
-    #gfx-toggle:hover, #touch-toggle:hover {
-      background: rgba(28, 62, 64, 0.9);
-      border-color: rgba(130, 250, 230, 0.8);
-    }
-    #fps-badge {
+    #controls-body {
       display: none;
-      background: rgba(10, 20, 22, 0.82);
-      border: 1px solid rgba(120, 245, 165, 0.45);
-      color: #8cffb2;
-      border-radius: 999px;
-      padding: 2px 9px;
       font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.06em;
+      line-height: 1.5;
+      color: #b5cfb8;
+      max-width: 270px;
     }
+    #controls-body.open { display: block; }
+    #controls-body strong { color: #efffdf; }
 
-    /* Desktop controls hint (bottom-left) */
-    #controls {
-      bottom: calc(16px + env(safe-area-inset-bottom));
-      left: calc(14px + env(safe-area-inset-left));
-      font-size: 10px;
-      line-height: 1.55;
-      color: #a9c5bc;
-      max-width: 280px;
-    }
-    #controls strong { color: #ebf7f2; }
-
-    /* MMORPG Action Hotbar (bottom-center) */
-    #hotbar {
+    /* ============ BOTTOM-CENTER: MODERN ACTION-RPG SKILL DOCK + XP BAR ============ */
+    #action-dock {
       position: absolute;
-      bottom: calc(16px + env(safe-area-inset-bottom));
+      bottom: calc(10px + env(safe-area-inset-bottom));
       left: 50%;
       transform: translateX(-50%);
       display: flex;
-      gap: 8px;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      z-index: 15;
       pointer-events: auto;
+      background: linear-gradient(180deg, rgba(14, 22, 18, 0.88), rgba(8, 13, 11, 0.92));
+      border: 1px solid rgba(140, 235, 150, 0.34);
+      border-radius: 11px;
+      padding: 6px 8px 7px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(8px);
     }
+    #xp-wrap {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #xp-track { flex: 1; height: 6px; background: rgba(255, 255, 255, 0.1); border-radius: 3px; overflow: hidden; }
+    #xp-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #d69c2f, #ffe875); }
+    #xp-text { font-size: 9px; color: #ffe694; white-space: nowrap; font-weight: 700; }
+
+    #hotbar {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .hot-sep { width: 1px; height: 34px; background: rgba(140, 225, 165, 0.25); margin: 0 2px; }
     .hot-slot {
       position: relative;
-      width: 60px;
-      height: 54px;
-      background: linear-gradient(175deg, rgba(16, 28, 32, 0.88), rgba(9, 16, 19, 0.86));
-      border: 1px solid rgba(120, 230, 200, 0.44);
+      overflow: hidden;
+      width: 54px;
+      height: 50px;
+      background: linear-gradient(175deg, rgba(20, 34, 28, 0.92), rgba(10, 17, 14, 0.92));
+      border: 1px solid rgba(130, 230, 175, 0.42);
       border-radius: 8px;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      color: #e9f8f2;
-      font-size: 10px;
+      color: #ebf8ef;
+      font-size: 9px;
       font-weight: 700;
       text-align: center;
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(160, 255, 230, 0.1);
-      transition: transform 0.08s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+      transition: transform 0.08s ease, border-color 0.15s ease, box-shadow 0.15s ease;
     }
-    .hot-slot:hover { border-color: rgba(130, 255, 224, 0.82); box-shadow: 0 0 14px rgba(104, 255, 224, 0.22); }
-    .hot-slot:active { transform: scale(0.94); }
-    #slot-surge { border-color: rgba(155, 255, 90, 0.5); }
-    #slot-bolt { border-color: rgba(104, 245, 255, 0.52); }
-    .hot-key {
-      position: absolute;
-      top: 3px;
-      left: 5px;
-      font-size: 9px;
-      color: #88b5a6;
+    .hot-slot:hover { border-color: #8effb8; }
+    .hot-slot:active { transform: scale(0.93); }
+    .hot-slot.overcharged {
+      border-color: #c4ff3d;
+      box-shadow: 0 0 14px rgba(184, 255, 58, 0.45);
     }
-    .hot-qty {
-      position: absolute;
-      bottom: 3px;
-      right: 5px;
-      font-size: 10px;
-      color: #ffe575;
+    .hot-slot.active-buff {
+      border-color: #68fff0;
+      box-shadow: 0 0 14px rgba(104, 255, 240, 0.55);
     }
-
-    /* Zone Discovery Banner */
-    #zone-banner {
+    .hot-slot.on-cd { opacity: 0.85; }
+    .hot-slot.on-cd > span:not(.hot-key):not(.hot-qty) { opacity: 0.22; }
+    .cd-mask {
       position: absolute;
-      top: 58px;
-      left: 50%;
-      transform: translateX(-50%) translateY(-10px);
-      text-align: center;
-      padding: 8px 26px;
-      border-radius: 8px;
-      background: linear-gradient(90deg, rgba(10, 18, 20, 0), rgba(10, 20, 24, 0.88), rgba(10, 18, 20, 0));
-      border-top: 1px solid rgba(120, 245, 215, 0.45);
-      border-bottom: 1px solid rgba(120, 245, 215, 0.45);
-      opacity: 0;
-      transition: opacity 0.35s ease, transform 0.35s ease;
+      left: 0; right: 0; bottom: 0;
+      height: 0%;
+      background: rgba(4, 10, 8, 0.78);
       pointer-events: none;
-      min-width: 290px;
     }
-    #zone-banner.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
-    #zone-banner-title { font-size: 17px; font-weight: 700; letter-spacing: 0.18em; text-shadow: 0 0 14px rgba(104, 255, 240, 0.38); }
-    #zone-banner-sub { font-size: 11px; color: #cde2da; margin-top: 2px; }
-
-    /* World Boss Bar */
-    #boss-bar {
+    .cd-num {
       position: absolute;
-      top: 56px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: min(440px, 76vw);
-      display: none;
-      text-align: center;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 900;
+      color: #ffe875;
+      text-shadow: 0 1px 4px #000;
+      pointer-events: none;
     }
-    #boss-name { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; color: #e29cff; text-shadow: 0 2px 4px #000; margin-bottom: 4px; }
-    #boss-track { height: 14px; background: rgba(15, 8, 22, 0.85); border: 1px solid #d06cff; border-radius: 4px; overflow: hidden; position: relative; }
-    #boss-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #8c2be2, #e05cff); transition: width 0.08s linear; }
-    #boss-hp-text { position: absolute; inset: 0; font-size: 10px; line-height: 14px; color: #fff; text-shadow: 0 1px 2px #000; }
+    .hot-key { position: absolute; top: 2px; left: 4px; font-size: 8px; color: #90ba9e; pointer-events: none; }
+    .hot-qty { position: absolute; bottom: 2px; right: 4px; font-size: 9px; color: #ffe575; pointer-events: none; }
+    .hot-slot.util { width: 46px; border-color: rgba(110, 215, 220, 0.36); }
 
     /* Interact & Harvest bar */
     #interact-box {
@@ -326,17 +436,12 @@
       transform: translateX(-50%);
       text-align: center;
       display: none;
-      min-width: 230px;
+      min-width: 220px;
+      z-index: 16;
     }
-    #interact-label { font-size: 12px; margin-bottom: 6px; color: #d7ff9e; }
-    #harvest-track { height: 8px; background: rgba(255, 255, 255, 0.15); border-radius: 4px; overflow: hidden; }
+    #interact-label { font-size: 11px; margin-bottom: 5px; color: #d7ff9e; font-weight: 700; }
+    #harvest-track { height: 7px; background: rgba(255, 255, 255, 0.15); border-radius: 4px; overflow: hidden; }
     #harvest-fill { height: 100%; width: 0%; background: #8bff5c; }
-
-    #rad-vignette {
-      position: fixed; inset: 0; pointer-events: none;
-      box-shadow: inset 0 0 90px rgba(120, 255, 70, 0);
-      transition: box-shadow 0.15s ease;
-    }
 
     /* Projected NPC & Enemy nameplates */
     .npc-tag {
@@ -345,454 +450,244 @@
       text-align: center;
       pointer-events: none;
       white-space: nowrap;
-      font-size: 11px;
+      font-size: 10px;
       color: #fff4c4;
-      background: rgba(8, 15, 18, 0.56);
-      border: 1px solid rgba(130, 230, 200, 0.22);
+      background: rgba(8, 15, 14, 0.68);
+      border: 1px solid rgba(130, 230, 185, 0.25);
       border-radius: 6px;
-      padding: 3px 7px;
+      padding: 2px 7px;
       text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
       display: none;
     }
-    .npc-sub { font-size: 9px; color: #96efe0; }
+    .npc-sub { font-size: 8px; color: #96efe0; }
     .npc-quest-mark {
-      display: inline-block;
-      background: #ffe047;
-      color: #161812;
-      font-weight: 900;
-      border-radius: 50%;
-      width: 16px;
-      height: 16px;
-      line-height: 16px;
-      text-align: center;
-      text-shadow: none;
+      display: inline-block; background: #ffe047; color: #161812; font-weight: 900;
+      border-radius: 50%; width: 15px; height: 15px; line-height: 15px; text-align: center; text-shadow: none;
     }
-
     #enemy-bar {
-      position: absolute;
-      transform: translate(-50%, -100%);
-      width: 124px;
-      display: none;
-      text-align: center;
+      position: absolute; transform: translate(-50%, -100%); width: 126px; display: none; text-align: center;
     }
-    #enemy-name { font-size: 10px; color: #ffe28a; text-shadow: 0 1px 3px #000; margin-bottom: 2px; }
-    #enemy-track { height: 7px; background: rgba(0, 0, 0, 0.72); border: 1px solid rgba(255, 220, 120, 0.45); border-radius: 3px; overflow: hidden; }
+    #enemy-name { font-size: 10px; color: #ffe28a; text-shadow: 0 1px 3px #000; margin-bottom: 2px; font-weight: 700; }
+    #enemy-track { height: 7px; background: rgba(0, 0, 0, 0.75); border: 1px solid rgba(255, 220, 120, 0.45); border-radius: 3px; overflow: hidden; }
     #enemy-fill { height: 100%; width: 100%; background: #e84848; }
 
     .float-text {
-      position: absolute;
-      transform: translate(-50%, -50%);
-      font-weight: 700;
-      font-size: 14px;
-      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9);
-      pointer-events: none;
-      white-space: nowrap;
+      position: absolute; transform: translate(-50%, -50%); font-weight: 700; font-size: 13px;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95); pointer-events: none; white-space: nowrap;
     }
 
     /* Death Banner */
     #death-banner {
       position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
-      flex-direction: column; gap: 12px; background: rgba(15, 5, 5, 0.72);
-      pointer-events: auto;
-      z-index: 25;
+      flex-direction: column; gap: 12px; background: rgba(15, 5, 5, 0.76);
+      pointer-events: auto; z-index: 30;
     }
-    #death-banner h1 { font-size: 30px; color: #ff6b6b; letter-spacing: 0.14em; text-align: center; }
-    #death-banner p { font-size: 13px; color: #ddd; }
+    #death-banner h1 { font-size: 28px; color: #ff6b6b; letter-spacing: 0.14em; text-align: center; }
+    #death-banner p { font-size: 12px; color: #ddd; }
     #respawn-btn {
-      padding: 12px 24px;
-      background: #224b44;
-      border: 1px solid #68fff0;
-      color: #e9fffb;
-      font-family: inherit;
-      font-size: 14px;
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      border-radius: 6px;
-      cursor: pointer;
+      padding: 12px 24px; background: #224b3a; border: 1px solid #9eff57; color: #e9fffb;
+      font-family: inherit; font-size: 13px; font-weight: 700; letter-spacing: 0.1em; border-radius: 6px; cursor: pointer;
     }
 
-    /* MMORPG Modal Overlay (Inventory, Craft, Shop, Quests, Medic, Save) */
-    #modal-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(6, 11, 13, 0.72);
-      backdrop-filter: blur(4px);
-      -webkit-backdrop-filter: blur(4px);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      z-index: 40;
-      pointer-events: auto;
+    /* ============ FULL FIELD TERMINAL MODAL ============ */
+    #modal-overlay, #worldmap-overlay {
+      position: fixed; inset: 0;
+      background: rgba(6, 11, 10, 0.78);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      display: none; align-items: center; justify-content: center;
+      padding: 14px; z-index: 50; pointer-events: auto;
     }
-    #modal-overlay.open { display: flex; }
+    #modal-overlay.open, #worldmap-overlay.open { display: flex; }
+
     #modal-card {
-      width: min(760px, 96vw);
-      max-height: 86vh;
-      background: rgba(13, 21, 24, 0.96);
-      border: 1px solid rgba(110, 230, 200, 0.45);
-      border-radius: 10px;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+      width: min(800px, 96vw); max-height: 88vh;
+      background: rgba(13, 21, 18, 0.97);
+      border: 1px solid rgba(130, 235, 165, 0.45);
+      border-radius: 11px; display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7);
     }
-    #modal-head {
-      padding: 12px 16px;
-      border-bottom: 1px solid rgba(110, 230, 200, 0.22);
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 12px;
+    #modal-head, #worldmap-head {
+      padding: 11px 15px; border-bottom: 1px solid rgba(130, 235, 165, 0.22);
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
     }
-    #modal-title { font-size: 15px; font-weight: 700; color: #8cffe8; letter-spacing: 0.06em; }
-    #modal-subtitle { font-size: 11px; color: #b6d1c8; margin-top: 3px; line-height: 1.4; }
-    #modal-close {
-      background: rgba(255, 100, 100, 0.16);
-      border: 1px solid rgba(255, 110, 110, 0.5);
-      color: #ffb8b8;
-      border-radius: 6px;
-      padding: 6px 12px;
-      font-family: inherit;
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
+    #modal-title, #worldmap-title { font-size: 15px; font-weight: 700; color: #a8ff8a; letter-spacing: 0.06em; }
+    #modal-subtitle, #worldmap-status { font-size: 11px; color: #b6d1be; margin-top: 2px; line-height: 1.35; }
+    #modal-close, #worldmap-close {
+      background: rgba(255, 95, 95, 0.18); border: 1px solid rgba(255, 110, 110, 0.5); color: #ffb8b8;
+      border-radius: 6px; padding: 6px 12px; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
     }
     #modal-tabs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      padding: 8px 16px;
-      background: rgba(8, 14, 16, 0.65);
-      border-bottom: 1px solid rgba(110, 230, 200, 0.18);
+      display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 14px;
+      background: rgba(8, 14, 12, 0.72); border-bottom: 1px solid rgba(130, 235, 165, 0.18);
     }
     .tab-btn {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(120, 210, 185, 0.25);
-      color: #b4cec5;
-      border-radius: 5px;
-      padding: 6px 11px;
-      font-family: inherit;
-      font-size: 11px;
-      font-weight: 700;
-      cursor: pointer;
+      background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(130, 210, 160, 0.25); color: #b4cec0;
+      border-radius: 5px; padding: 6px 10px; font-family: inherit; font-size: 10px; font-weight: 700; cursor: pointer;
     }
-    .tab-btn.active {
-      background: rgba(58, 155, 132, 0.35);
-      border-color: #70ffe8;
-      color: #ecfffb;
-    }
-    #modal-body {
-      padding: 14px 16px;
-      overflow-y: auto;
-      -webkit-overflow-scrolling: touch;
-      touch-action: pan-y;
-      flex: 1;
-    }
+    .tab-btn.active { background: rgba(65, 155, 92, 0.38); border-color: #9eff57; color: #f2fff4; }
+    #modal-body { padding: 13px 15px; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; flex: 1; }
 
+    /* Full Interactive World Map Modal */
+    #worldmap-card {
+      width: min(860px, 96vw); max-height: 90vh;
+      background: rgba(12, 20, 16, 0.97);
+      border: 1px solid rgba(145, 240, 145, 0.5);
+      border-radius: 12px; display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.75);
+    }
+    #worldmap-body {
+      display: flex; gap: 14px; padding: 12px 14px; overflow-y: auto; align-items: flex-start; flex-wrap: wrap;
+    }
+    #worldmap-canvas {
+      position: relative; inset: auto; z-index: auto;
+      width: min(520px, 86vw); height: min(520px, 86vw);
+      border-radius: 8px; border: 1px solid rgba(140, 235, 160, 0.35); cursor: crosshair;
+      background: #111a16;
+    }
+    #worldmap-side { flex: 1; min-width: 210px; display: flex; flex-direction: column; gap: 7px; }
+    .wp-btn {
+      width: 100%; text-align: left; padding: 8px 10px; border-radius: 6px; font-family: inherit; cursor: pointer;
+      background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(120, 225, 200, 0.35); color: #e2fff6;
+    }
+    .wp-btn.unlocked:hover { background: rgba(45, 125, 108, 0.38); border-color: #68fff0; }
+    .wp-btn.locked { opacity: 0.45; cursor: not-allowed; border-color: rgba(255, 175, 85, 0.25); }
+    .wp-name { font-size: 11px; font-weight: 700; }
+    .wp-meta { font-size: 9px; color: #9ec4b8; margin-top: 2px; }
+
+    /* Modal internal cards & controls */
     .stat-strip {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
-      gap: 6px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(120, 210, 185, 0.2);
-      border-radius: 6px;
-      padding: 8px;
-      margin-bottom: 12px;
-      text-align: center;
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 6px;
+      background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(125, 210, 165, 0.2);
+      border-radius: 6px; padding: 8px; margin-bottom: 11px; text-align: center;
     }
-    .stat-strip span { display: block; font-size: 9px; color: #92b3a8; }
-    .stat-strip strong { font-size: 13px; color: #e8fff6; }
-
-    .section-heading {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      color: #82e8c8;
-      margin: 12px 0 7px;
-    }
-    .equip-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 8px;
-    }
-    .equip-slot {
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(140, 210, 190, 0.3);
-      border-radius: 6px;
-      padding: 8px 10px;
-    }
-    .slot-label { font-size: 9px; letter-spacing: 0.1em; color: #8db2a7; }
+    .stat-strip span { display: block; font-size: 9px; color: #92b39c; }
+    .stat-strip strong { font-size: 12px; color: #e8fff0; }
+    .section-heading { font-size: 10px; font-weight: 700; letter-spacing: 0.1em; color: #9eff78; margin: 12px 0 6px; }
+    .equip-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 8px; }
+    .equip-slot { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(140, 210, 170, 0.3); border-radius: 6px; padding: 8px 10px; }
+    .slot-label { font-size: 9px; letter-spacing: 0.08em; color: #8db29b; }
     .slot-name { font-size: 12px; font-weight: 700; margin: 3px 0; }
-    .slot-desc { font-size: 10px; color: #adc4bc; }
-
-    .card-list { display: flex; flex-direction: column; gap: 7px; }
+    .slot-desc { font-size: 10px; color: #adc4b4; }
+    .affix-tag { font-size: 10px; color: #ffe475; font-weight: 700; margin: 2px 0 3px; }
+    .card-list { display: flex; flex-direction: column; gap: 6px; }
     .item-card {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(120, 200, 180, 0.16);
-      border-radius: 6px;
-      padding: 9px 11px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(125, 200, 155, 0.16); border-radius: 6px; padding: 8px 10px;
     }
     .item-main { flex: 1; min-width: 0; }
     .item-title { font-size: 12px; }
-    .item-sub { font-size: 10px; color: #a7c2b9; margin-top: 3px; }
-    .qty-pill { font-size: 10px; color: #9ec0b4; margin-left: 5px; }
-    .ing-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+    .item-sub { font-size: 10px; color: #a7c2ae; margin-top: 3px; }
+    .qty-pill { font-size: 10px; color: #9ec0a8; margin-left: 5px; }
+    .ing-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
     .ing-pill { font-size: 10px; padding: 2px 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.06); }
     .ing-pill.ok { color: #7ef2a4; border: 1px solid rgba(110, 240, 155, 0.35); }
     .ing-pill.miss { color: #ff8e8e; border: 1px solid rgba(255, 110, 110, 0.35); }
-    .obj-line { font-size: 11px; color: #d5e6df; }
+    .obj-line { font-size: 11px; color: #d5e6d9; }
     .obj-line.done { color: #76f2a0; }
 
     .ui-btn {
-      background: rgba(45, 92, 85, 0.55);
-      border: 1px solid rgba(120, 230, 205, 0.5);
-      color: #e8fff9;
-      border-radius: 5px;
-      padding: 7px 11px;
-      font-family: inherit;
-      font-size: 11px;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
+      background: rgba(45, 92, 70, 0.55); border: 1px solid rgba(130, 230, 165, 0.5); color: #e8fff2;
+      border-radius: 5px; padding: 6px 10px; font-family: inherit; font-size: 10px; font-weight: 700; cursor: pointer; white-space: nowrap;
     }
-    .ui-btn.primary { background: rgba(54, 145, 98, 0.72); border-color: #82ffa8; }
+    .ui-btn.primary { background: rgba(58, 148, 82, 0.75); border-color: #9eff57; }
     .ui-btn.danger { background: rgba(145, 42, 42, 0.65); border-color: #ff8484; }
     .ui-btn:disabled { opacity: 0.36; cursor: not-allowed; }
-    .tag-equipped { font-size: 10px; color: #7effb2; font-weight: 700; }
+    .tag-equipped { font-size: 10px; color: #9eff78; font-weight: 700; }
     .tag-meta { font-size: 10px; color: #ffe575; }
 
-    .info-banner, .warn-banner, .status-toast {
-      font-size: 11px;
-      padding: 8px 10px;
-      border-radius: 6px;
-      margin-bottom: 10px;
-    }
-    .info-banner { background: rgba(68, 205, 185, 0.14); border: 1px solid rgba(104, 255, 240, 0.35); color: #bdf9f2; }
+    .info-banner, .warn-banner, .status-toast { font-size: 11px; padding: 8px 10px; border-radius: 6px; margin-bottom: 10px; }
+    .info-banner { background: rgba(75, 205, 130, 0.14); border: 1px solid rgba(130, 255, 165, 0.35); color: #ccf9dc; }
     .warn-banner { background: rgba(255, 165, 65, 0.15); border: 1px solid rgba(255, 175, 75, 0.45); color: #ffd9a0; }
-    .status-toast { background: rgba(110, 255, 140, 0.18); border: 1px solid #7effa0; color: #d2ffe0; font-weight: 700; }
-    .empty-msg { font-size: 11px; color: #9ab3aa; padding: 8px 0; }
-    .save-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .status-toast { background: rgba(130, 255, 110, 0.18); border: 1px solid #9eff57; color: #e2ffd0; font-weight: 700; }
+    .empty-msg { font-size: 11px; color: #9ab3a2; padding: 8px 0; }
+    .save-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 10px; }
     .save-textarea {
-      width: 100%;
-      height: 150px;
-      background: rgba(6, 11, 13, 0.9);
-      border: 1px solid rgba(120, 210, 185, 0.35);
-      border-radius: 6px;
-      color: #c8f0e2;
-      font-family: inherit;
-      font-size: 11px;
-      padding: 8px;
+      width: 100%; height: 140px; background: rgba(6, 11, 9, 0.92); border: 1px solid rgba(125, 210, 165, 0.35);
+      border-radius: 6px; color: #c8f0d8; font-family: inherit; font-size: 11px; padding: 8px;
     }
 
     /* Graphics Settings Panel */
-    .gfx-preset-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 7px;
-      margin-bottom: 10px;
-    }
+    .gfx-preset-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin-bottom: 10px; }
     .gfx-preset-btn {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 2px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(120, 210, 190, 0.28);
-      border-radius: 7px;
-      padding: 9px 6px;
-      color: #cfe8df;
-      font-family: inherit;
-      cursor: pointer;
-      touch-action: manipulation;
-      transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(130, 210, 165, 0.28);
+      border-radius: 7px; padding: 8px 6px; color: #cfe8d8; font-family: inherit; cursor: pointer;
     }
-    .gfx-preset-btn:hover { background: rgba(45, 96, 88, 0.38); border-color: rgba(120, 245, 215, 0.65); }
-    .gfx-preset-btn.active {
-      background: rgba(44, 138, 118, 0.42);
-      border-color: #70ffe8;
-      box-shadow: 0 0 12px rgba(104, 255, 232, 0.25);
-      color: #f0fffc;
-    }
-    .gfx-preset-title { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; }
-    .gfx-preset-sub { font-size: 9px; color: #9bc4b7; }
-    .gfx-preset-btn.active .gfx-preset-sub { color: #b6fff2; }
-
-    .gfx-list {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
+    .gfx-preset-btn.active { background: rgba(54, 145, 92, 0.42); border-color: #9eff57; color: #f4fff2; }
+    .gfx-preset-title { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; }
+    .gfx-preset-sub { font-size: 9px; color: #9bc4a8; }
+    .gfx-list { display: flex; flex-direction: column; gap: 6px; }
     .gfx-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-      background: rgba(255, 255, 255, 0.035);
-      border: 1px solid rgba(120, 200, 180, 0.15);
-      border-radius: 6px;
-      padding: 8px 11px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+      background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(125, 200, 160, 0.15); border-radius: 6px; padding: 8px 10px;
     }
     .gfx-row.gfx-disabled { opacity: 0.48; }
-    .gfx-meta { flex: 1; min-width: 180px; }
-    .gfx-label { font-size: 12px; font-weight: 700; color: #e2f7ef; }
-    .gfx-sub { font-size: 10px; color: #9bb8ae; margin-top: 2px; }
-
-    .gfx-seg {
-      display: inline-flex;
-      flex-wrap: wrap;
-      gap: 4px;
-    }
+    .gfx-meta { flex: 1; min-width: 170px; }
+    .gfx-label { font-size: 11px; font-weight: 700; color: #e2f7e8; }
+    .gfx-sub { font-size: 9px; color: #9bb8a4; margin-top: 2px; }
+    .gfx-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
     .gfx-seg-btn {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(120, 210, 185, 0.26);
-      color: #b8d6cc;
-      border-radius: 5px;
-      padding: 5px 9px;
-      font-family: inherit;
-      font-size: 10px;
-      font-weight: 700;
-      cursor: pointer;
-      touch-action: manipulation;
+      background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(125, 210, 165, 0.26); color: #b8d6c2;
+      border-radius: 5px; padding: 5px 8px; font-family: inherit; font-size: 10px; font-weight: 700; cursor: pointer;
     }
-    .gfx-seg-btn:hover { border-color: rgba(120, 245, 215, 0.65); color: #eafff9; }
-    .gfx-seg-btn.active {
-      background: rgba(54, 152, 126, 0.55);
-      border-color: #70ffe8;
-      color: #ffffff;
-    }
+    .gfx-seg-btn.active { background: rgba(58, 152, 92, 0.55); border-color: #9eff57; color: #fff; }
+    .gfx-slider-wrap { display: flex; align-items: center; gap: 8px; min-width: 175px; }
+    .gfx-range { flex: 1; accent-color: #9eff57; cursor: pointer; touch-action: pan-x; }
+    .gfx-val { min-width: 42px; text-align: right; font-size: 10px; font-weight: 700; color: #a8ff8a; }
 
-    .gfx-slider-wrap {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      min-width: 185px;
-    }
-    .gfx-range {
-      flex: 1;
-      accent-color: #68fff0;
-      cursor: pointer;
-      touch-action: pan-x;
-    }
-    .gfx-val {
-      min-width: 44px;
-      text-align: right;
-      font-size: 11px;
-      font-weight: 700;
-      color: #9ef4ff;
-    }
-
-    /* Mobile / Touch Controls */
-    #touch-controls {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      display: none;
-      touch-action: none;
-    }
+    /* ============ TOUCH CONTROLS ============ */
+    #touch-controls { position: fixed; inset: 0; pointer-events: none; display: none; touch-action: none; z-index: 16; }
     body.touch-active #touch-controls { display: block; }
-    body.touch-active #controls { display: none; }
+    body.touch-active #controls-wrap { display: none; }
     body.touch-active #interact-box { bottom: calc(185px + env(safe-area-inset-bottom)); }
-    body.touch-active #hotbar {
-      bottom: calc(14px + env(safe-area-inset-bottom));
-      gap: 5px;
-    }
-    body.touch-active .hot-slot { width: 48px; height: 42px; font-size: 9px; }
-    body.touch-active #vitals { width: min(215px, 42vw); padding: 7px 9px; }
-    body.touch-active #quest-tracker { width: min(205px, 40vw); padding: 6px 8px; font-size: 10px; }
-    body.touch-active #minimap-canvas { width: 102px; height: 102px; }
+    body.touch-active #action-dock { bottom: calc(8px + env(safe-area-inset-bottom)); padding: 4px 6px; }
+    body.touch-active .hot-slot { width: 42px; height: 38px; font-size: 8px; }
+    body.touch-active .hot-slot.util { width: 38px; }
+    body.touch-active #minimap-canvas { width: 96px; height: 96px; }
 
     #joy-base {
-      position: absolute;
-      left: calc(22px + env(safe-area-inset-left));
-      bottom: calc(24px + env(safe-area-inset-bottom));
-      width: 118px;
-      height: 118px;
-      border-radius: 50%;
-      background: rgba(16, 26, 28, 0.5);
-      border: 2px solid rgba(130, 235, 200, 0.38);
-      pointer-events: auto;
-      touch-action: none;
+      position: absolute; left: calc(18px + env(safe-area-inset-left)); bottom: calc(74px + env(safe-area-inset-bottom));
+      width: 110px; height: 110px; border-radius: 50%;
+      background: rgba(16, 26, 22, 0.52); border: 2px solid rgba(145, 235, 165, 0.42);
+      pointer-events: auto; touch-action: none;
     }
     #joy-knob {
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      width: 48px;
-      height: 48px;
-      transform: translate(-50%, -50%);
-      border-radius: 50%;
-      background: radial-gradient(circle at 35% 35%, rgba(145, 255, 220, 0.85), rgba(55, 138, 118, 0.72));
-      border: 2px solid rgba(215, 255, 245, 0.75);
-      pointer-events: none;
+      position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%);
+      border-radius: 50%; background: radial-gradient(circle at 35% 35%, rgba(165, 255, 175, 0.85), rgba(55, 138, 88, 0.72));
+      border: 2px solid rgba(215, 255, 220, 0.75); pointer-events: none;
     }
-
     #action-pad {
-      position: absolute;
-      right: calc(18px + env(safe-area-inset-right));
-      bottom: calc(20px + env(safe-area-inset-bottom));
-      width: 196px;
-      height: 184px;
-      pointer-events: none;
-      touch-action: none;
+      position: absolute; right: calc(14px + env(safe-area-inset-right)); bottom: calc(72px + env(safe-area-inset-bottom));
+      width: 196px; height: 184px; pointer-events: none; touch-action: none;
     }
     .touch-btn {
-      position: absolute;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      font-family: inherit;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      color: #f0fff9;
-      background: rgba(16, 26, 28, 0.7);
-      border: 2px solid rgba(145, 235, 205, 0.5);
-      pointer-events: auto;
-      touch-action: none;
-      transition: transform 0.06s ease, opacity 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      position: absolute; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      text-align: center; font-family: inherit; font-weight: 700; color: #f0fff4;
+      background: rgba(16, 26, 22, 0.74); border: 2px solid rgba(145, 235, 165, 0.5);
+      pointer-events: auto; touch-action: none;
     }
-    .touch-btn.pressed { transform: scale(0.92); background: rgba(60, 145, 120, 0.88); }
-    .touch-btn.cooldown { opacity: 0.42; }
-    .touch-btn.ready {
-      border-color: #a4ff5c;
-      box-shadow: 0 0 14px rgba(150, 255, 80, 0.55);
-      background: rgba(45, 95, 42, 0.8);
-    }
-    .touch-btn.npc-ready {
-      border-color: #ffe266;
-      box-shadow: 0 0 16px rgba(255, 224, 90, 0.65);
-      background: rgba(112, 90, 24, 0.84);
-    }
+    .touch-btn.pressed { transform: scale(0.92); background: rgba(65, 155, 95, 0.88); }
+    .touch-btn.cooldown { opacity: 0.45; }
+    .touch-btn.ready { border-color: #a4ff5c; box-shadow: 0 0 12px rgba(150, 255, 80, 0.55); }
+    .touch-btn.npc-ready { border-color: #ffe266; box-shadow: 0 0 14px rgba(255, 224, 90, 0.65); background: rgba(112, 90, 24, 0.84); }
 
-    #btn-attack { right: 0; bottom: 0; width: 74px; height: 74px; font-size: 13px; border-color: rgba(255, 130, 110, 0.8); background: rgba(96, 32, 28, 0.76); }
-    #btn-dodge { right: 84px; bottom: 4px; width: 58px; height: 58px; font-size: 10px; border-color: rgba(125, 225, 255, 0.7); }
-    #btn-bolt { right: 146px; bottom: 42px; width: 52px; height: 52px; font-size: 10px; border-color: rgba(110, 255, 230, 0.75); background: rgba(26, 82, 86, 0.75); }
-    #btn-surge { right: 6px; bottom: 86px; width: 58px; height: 58px; font-size: 10px; }
-    #btn-harvest { right: 78px; bottom: 76px; width: 62px; height: 62px; font-size: 9px; line-height: 1.15; }
+    #btn-attack { right: 0; bottom: 0; width: 70px; height: 70px; font-size: 12px; border-color: rgba(255, 130, 110, 0.85); background: rgba(96, 32, 28, 0.8); }
+    #btn-dodge { right: 80px; bottom: 2px; width: 54px; height: 54px; font-size: 9px; border-color: rgba(125, 225, 255, 0.75); }
+    #btn-dash { right: 140px; bottom: 26px; width: 50px; height: 50px; font-size: 9px; border-color: rgba(104, 255, 235, 0.8); }
+    #btn-bolt { right: 132px; bottom: 86px; width: 50px; height: 50px; font-size: 9px; border-color: rgba(120, 255, 200, 0.8); }
+    #btn-surge { right: 4px; bottom: 80px; width: 56px; height: 56px; font-size: 9px; border-color: rgba(175, 255, 70, 0.8); }
+    #btn-harvest { right: 68px; bottom: 72px; width: 56px; height: 56px; font-size: 8px; line-height: 1.15; }
 
-    @media (max-width: 820px) {
-      #top-menu { gap: 4px; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; }
-      .menu-pill { padding: 5px 8px; font-size: 10px; }
-    }
-    @media (max-width: 720px) {
-      #top-menu { gap: 4px; top: calc(8px + env(safe-area-inset-top)); }
-      .menu-pill { padding: 4px 7px; font-size: 9px; }
-      #quest-tracker { display: none; }
-      #hotbar { bottom: calc(12px + env(safe-area-inset-bottom)); }
-      #action-pad { transform: scale(0.88); transform-origin: bottom right; right: calc(10px + env(safe-area-inset-right)); }
-      #joy-base { width: 102px; height: 102px; left: calc(14px + env(safe-area-inset-left)); }
-      #joy-knob { width: 42px; height: 42px; }
+    @media (max-width: 760px) {
+      #top-center-stack { width: min(300px, calc(100vw - 240px)); }
+      .hot-slot { width: 40px; height: 40px; font-size: 8px; }
+      .hot-slot.util { width: 36px; }
+      #action-pad { transform: scale(0.86); transform-origin: bottom right; }
     }
   </style>
   <script>
-    // Synchronous iOS/iPadOS anti-zoom & anti-callout guard (preserves modal tap & scroll on .ui-interactive)
+    // Synchronous iOS/iPadOS anti-zoom & anti-callout guard (preserves taps & scroll on .ui-interactive)
     (function () {
       function asElement(target) {
         return target && target.nodeType === 3 ? target.parentElement : target;
@@ -817,7 +712,6 @@
       ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach(function (ev) {
         document.addEventListener(ev, function (e) { e.preventDefault(); }, { passive: false, capture: true });
       });
-
       ['contextmenu', 'dragstart'].forEach(function (ev) {
         document.addEventListener(ev, function (e) { e.preventDefault(); }, true);
       });
@@ -852,90 +746,140 @@
   <div id="hud">
     <div id="npc-labels"></div>
 
+    <!-- TOP-LEFT: PLAYER UNIT FRAME + GEIGER + COLLAPSIBLE QUEST TRACKER -->
     <div id="top-left-stack">
       <div id="vitals" class="panel">
         <div class="vitals-header">
           <div class="vitals-left">
             <span id="level-badge">LV.1</span>
-            <span id="zone-badge" class="zone-pill safe">SAFE LOBBY</span>
+            <span id="class-badge">VANGUARD</span>
+            <span id="zone-badge" class="zone-pill safe">AEGIS SAFE</span>
           </div>
-          <span id="shards-text">35 ◈</span>
+          <span id="shards-text">45 ◈</span>
         </div>
         <div class="bar-row">
-          <div class="bar-label"><span>HEALTH</span><span id="hp-text">100 / 100</span></div>
+          <div class="bar-label"><span>HEALTH</span><span id="hp-text">150 / 150</span></div>
           <div class="bar-track"><div id="hp-fill" class="bar-fill"></div></div>
         </div>
         <div class="bar-row">
-          <div class="bar-label"><span>RADIATION / MUTAGEN</span><span id="rad-text">0%</span></div>
+          <div class="bar-label">
+            <span class="geiger-row"><span id="geiger-led" class="geiger-led"></span>☢ GEIGER / RAD</span>
+            <span id="rad-text">0%</span>
+          </div>
           <div class="bar-track">
             <div id="rad-fill" class="bar-fill"></div>
-            <div id="rad-threshold" title="35% Mutagen Surge threshold"></div>
+            <div id="rad-threshold" title="35% Rad-Overcharge Threshold"></div>
           </div>
-          <div id="rad-status" class="safe">Sanctuary Shield Active</div>
+          <div id="rad-status" class="safe">Safe Shield Active</div>
         </div>
-        <div id="xp-track"><div id="xp-fill"></div></div>
-        <div class="bar-label" style="margin-top:3px;margin-bottom:0"><span id="xp-text">XP 0 / 100</span><span>I: Bag · H: Lobby</span></div>
       </div>
 
-      <div id="quest-tracker" class="panel"></div>
+      <div id="quest-tracker" class="panel ui-interactive">
+        <div class="qt-head">
+          <span>ACTIVE QUEST</span>
+          <button id="quest-collapse-btn" type="button" title="Collapse/Expand Quest">−</button>
+        </div>
+        <div id="quest-tracker-body"></div>
+      </div>
     </div>
 
-    <div id="top-menu" class="ui-interactive">
-      <button id="hud-btn-bag" class="menu-pill" type="button">BAG</button>
-      <button id="hud-btn-quest" class="menu-pill" type="button">QUEST</button>
-      <button id="hud-btn-craft" class="menu-pill" type="button">FORGE</button>
-      <button id="hud-btn-home" class="menu-pill" type="button">LOBBY</button>
-      <button id="hud-btn-gfx" class="menu-pill" type="button">GFX</button>
-      <button id="hud-btn-save" class="menu-pill" type="button">SAVE</button>
+    <!-- TOP-CENTER: RESERVED NON-OVERLAPPING STACK FOR BOSS BAR, STORM/EVENT PILLS & ZONE BANNER -->
+    <div id="top-center-stack">
+      <div id="boss-bar">
+        <div id="boss-name">LV.10 WORLD BOSS</div>
+        <div id="boss-track">
+          <div id="boss-fill"></div>
+          <div id="boss-hp-text">1000 / 1000</div>
+        </div>
+      </div>
+      <div id="status-pills-row">
+        <div id="storm-pill" class="status-pill"></div>
+        <div id="event-pill" class="status-pill"></div>
+        <div id="combo-pill" class="status-pill"></div>
+      </div>
+      <div id="zone-banner">
+        <div id="zone-banner-title">AEGIS SANCTUARY</div>
+        <div id="zone-banner-sub">10× Radioactive Basin</div>
+      </div>
     </div>
 
+    <!-- TOP-RIGHT: RADAR MINIMAP + COMPACT UTILITY BUTTONS -->
     <div id="minimap-wrap">
-      <canvas id="minimap-canvas" width="132" height="132"></canvas>
+      <canvas id="minimap-canvas" class="ui-interactive" width="128" height="128" title="Click to open Full World Map (M)"></canvas>
       <div class="mini-pill-row ui-interactive">
-        <button id="gfx-toggle" class="ui-interactive" type="button" title="Open Graphics Settings (G / O / 0)">GFX: HIGH</button>
-        <button id="touch-toggle" class="ui-interactive" type="button">TOUCH: OFF</button>
+        <button id="hud-btn-map" class="mini-btn ui-interactive" type="button">MAP</button>
+        <button id="hud-btn-menu" class="mini-btn ui-interactive" type="button">MENU</button>
+        <button id="hud-btn-skills" class="mini-btn ui-interactive" type="button">SKILLS<span id="talent-dot">1</span></button>
+      </div>
+      <div class="mini-pill-row ui-interactive">
+        <button id="gfx-toggle" class="mini-btn ui-interactive" type="button" title="Open Graphics Settings (G / O / 0)">GFX: HIGH</button>
+        <button id="touch-toggle" class="mini-btn ui-interactive" type="button">TOUCH: OFF</button>
       </div>
       <div id="fps-badge">-- FPS</div>
     </div>
 
-    <div id="boss-bar">
-      <div id="boss-name">LV.5 WORLD BOSS · APEX CHITIN BEHEMOTH</div>
-      <div id="boss-track">
-        <div id="boss-fill"></div>
-        <div id="boss-hp-text">680 / 680</div>
+    <!-- BOTTOM-LEFT: COLLAPSIBLE CONTROLS LEGEND -->
+    <div id="controls-wrap" class="ui-interactive">
+      <div id="controls-body" class="panel">
+        <strong>WASD</strong> Move · <strong>RMB / Arrows</strong> Camera · <strong>Tab</strong> Lock<br />
+        <strong>LMB / J</strong> 3-Hit Combo · <strong>Space</strong> Dodge · <strong>V</strong> Hover-Skiff<br />
+        <strong>1</strong> Dash · <strong>2/Q</strong> Rad-Nova · <strong>3/R</strong> Railgun · <strong>4</strong> Bio-Shield<br />
+        <strong>5–6</strong> Heal/Purge · <strong>E</strong> Talk/Chest/Harvest · <strong>M</strong> Map<br />
+        <strong>I</strong> Bag · <strong>K</strong> Skills · <strong>L</strong> Quests · <strong>G/O/0</strong> Graphics · <strong>H</strong> Home
       </div>
+      <button id="controls-toggle" type="button">? CONTROLS</button>
     </div>
 
-    <div id="zone-banner">
-      <div id="zone-banner-title">AEGIS SANCTUARY</div>
-      <div id="zone-banner-sub">Safe Lobby</div>
-    </div>
-
-    <div id="controls" class="panel">
-      <strong>RMB Drag / Arrows</strong> Orbit Camera · <strong>WASD</strong> Move<br />
-      <strong>LMB / J</strong> Melee · <strong>R / 4</strong> Plasma Bolt · <strong>Space</strong> Dodge<br />
-      <strong>Q / 3</strong> Surge · <strong>E / F</strong> Talk NPC / Hold Harvest<br />
-      <strong>1-2</strong> Tonics · <strong>I</strong> Bag · <strong>L</strong> Quests · <strong>G</strong> Graphics · <strong>H</strong> Lobby
-    </div>
-
-    <div id="hotbar" class="ui-interactive">
-      <div id="slot-suture" class="hot-slot" role="button">
-        <span class="hot-key">1</span>
-        <span>SUTURE</span>
-        <span id="slot-suture-qty" class="hot-qty">2</span>
+    <!-- BOTTOM-CENTER: ACTION-RPG SKILL BAR & XP DOCK -->
+    <div id="action-dock" class="ui-interactive">
+      <div id="xp-wrap">
+        <div id="xp-track"><div id="xp-fill"></div></div>
+        <span id="xp-text">LV.1 · XP 0 / 100</span>
       </div>
-      <div id="slot-tonic" class="hot-slot" role="button">
-        <span class="hot-key">2</span>
-        <span>TONIC</span>
-        <span id="slot-tonic-qty" class="hot-qty">1</span>
-      </div>
-      <div id="slot-surge" class="hot-slot" role="button">
-        <span class="hot-key">Q</span>
-        <span>SURGE</span>
-      </div>
-      <div id="slot-bolt" class="hot-slot" role="button">
-        <span class="hot-key">R</span>
-        <span>BOLT</span>
+      <div id="hotbar">
+        <div id="slot-dash" class="hot-slot" role="button" title="Plasma Dash Slash (1) — Rad-Overcharged at 35%+">
+          <div id="mask-dash" class="cd-mask"></div>
+          <span class="hot-key">1</span>
+          <span>DASH</span>
+          <div id="cd-dash" class="cd-num"></div>
+        </div>
+        <div id="slot-nova" class="hot-slot" role="button" title="Rad-Nova AoE (2 / Q) — Rad-Overcharged at 35%+">
+          <div id="mask-nova" class="cd-mask"></div>
+          <span class="hot-key">2</span>
+          <span>NOVA</span>
+          <div id="cd-nova" class="cd-num"></div>
+        </div>
+        <div id="slot-rail" class="hot-slot" role="button" title="Arc Railgun Bolt (3 / R) — Pierces 3+ enemies">
+          <div id="mask-rail" class="cd-mask"></div>
+          <span class="hot-key">3</span>
+          <span>RAIL</span>
+          <div id="cd-rail" class="cd-num"></div>
+        </div>
+        <div id="slot-shield" class="hot-slot" role="button" title="Bio-Overdrive Shield (4) — Shield + Heal + Rad Purge">
+          <div id="mask-shield" class="cd-mask"></div>
+          <span class="hot-key">4</span>
+          <span>SHIELD</span>
+          <div id="cd-shield" class="cd-num"></div>
+        </div>
+        <div class="hot-sep"></div>
+        <div id="slot-suture" class="hot-slot util" role="button" title="Bio-Suture Heal (5)">
+          <span class="hot-key">5</span>
+          <span>HEAL</span>
+          <span id="slot-suture-qty" class="hot-qty">3</span>
+        </div>
+        <div id="slot-tonic" class="hot-slot util" role="button" title="Chelation Rad Purge (6)">
+          <span class="hot-key">6</span>
+          <span>PURGE</span>
+          <span id="slot-tonic-qty" class="hot-qty">2</span>
+        </div>
+        <div id="slot-mount" class="hot-slot util" role="button" title="Summon/Dismount Hover-Skiff (V)">
+          <span class="hot-key">V</span>
+          <span>SKIFF</span>
+        </div>
+        <div id="slot-home" class="hot-slot util" role="button" title="Recall to Aegis Sanctuary (H)">
+          <span class="hot-key">H</span>
+          <span>HOME</span>
+        </div>
       </div>
     </div>
 
@@ -952,9 +896,10 @@
     <div id="touch-controls">
       <div id="joy-base"><div id="joy-knob"></div></div>
       <div id="action-pad">
-        <div id="btn-bolt" class="touch-btn" role="button"><span>BOLT</span></div>
-        <div id="btn-harvest" class="touch-btn cooldown" role="button"><span>HOLD<br />HARVEST</span></div>
-        <div id="btn-surge" class="touch-btn cooldown" role="button"><span>SURGE</span></div>
+        <div id="btn-dash" class="touch-btn" role="button"><span>DASH</span></div>
+        <div id="btn-bolt" class="touch-btn" role="button"><span>RAIL</span></div>
+        <div id="btn-harvest" class="touch-btn cooldown" role="button"><span>HOLD<br />USE</span></div>
+        <div id="btn-surge" class="touch-btn" role="button"><span>NOVA</span></div>
         <div id="btn-dodge" class="touch-btn" role="button"><span>DODGE</span></div>
         <div id="btn-attack" class="touch-btn" role="button"><span>ATK</span></div>
       </div>
@@ -963,21 +908,51 @@
     <div id="death-banner" class="ui-interactive">
       <h1>VITAL SIGNS LOST</h1>
       <p>Press <strong>R</strong> or tap below to redeploy at Aegis Sanctuary</p>
-      <div id="respawn-btn" role="button">REDEPLOY AT LOBBY</div>
+      <div id="respawn-btn" role="button">REDEPLOY AT SANCTUARY</div>
     </div>
   </div>
 
+  <!-- FIELD TERMINAL MODAL (BAG, SKILLS/CLASS, QUESTS/BOUNTIES, FORGE/ENHANCE, SHOP, CODEX, GRAPHICS, SAVE) -->
   <div id="modal-overlay" class="ui-interactive">
     <div id="modal-card">
       <div id="modal-head">
         <div>
           <div id="modal-title">ASHLINE FIELD TERMINAL</div>
-          <div id="modal-subtitle">Manage gear, quests, and crafting blueprints.</div>
+          <div id="modal-subtitle">Gear, Skills, Quests, Forge Enhancement, and Graphics.</div>
         </div>
         <button id="modal-close" type="button">✕ CLOSE</button>
       </div>
       <div id="modal-tabs"></div>
       <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- FULL INTERACTIVE WORLD MAP MODAL (HOTKEY: M) -->
+  <div id="worldmap-overlay" class="ui-interactive">
+    <div id="worldmap-card">
+      <div id="worldmap-head">
+        <div>
+          <div id="worldmap-title">ISOTOPE BASIN — TACTICAL WORLD MAP (540×540)</div>
+          <div id="worldmap-status">Click any unlocked cyan beacon on the map or list to Fast Travel.</div>
+        </div>
+        <button id="worldmap-close" type="button">✕ CLOSE</button>
+      </div>
+      <div id="worldmap-body">
+        <canvas id="worldmap-canvas" width="560" height="560"></canvas>
+        <div id="worldmap-side">
+          <div class="section-heading" style="margin-top:0">FAST-TRAVEL BEACONS</div>
+          <div id="worldmap-waypoints" class="card-list"></div>
+          <div class="info-banner" style="margin-top:8px;font-size:10px;line-height:1.45">
+            <strong>Legend:</strong><br />
+            ◈ Cyan Dot: Unlocked Beacon<br />
+            ● Amber Dot: Undiscovered Beacon<br />
+            ◆ Purple Diamond: Regional World Boss<br />
+            ★ Gold Ring: Live World Event<br />
+            ■ Cyan/Gold Square: Supply Cache<br />
+            ☢ Green Glow: Fallout Hotspot
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
