@@ -1,8 +1,9 @@
 export class TouchControls {
-  constructor(canvas, player, harvestSystem) {
+  constructor(canvas, player, harvestSystem, sound) {
     this.canvas = canvas;
     this.player = player;
     this.harvestSystem = harvestSystem;
+    this.sound = sound;
 
     this.move = { forward: 0, right: 0 };
     this.enabled =
@@ -19,15 +20,25 @@ export class TouchControls {
     this.btnRespawn = document.getElementById('respawn-btn');
     this.btnToggle = document.getElementById('touch-toggle');
 
-    this.joyPointerId = null;
     this.joyMaxRadius = 44;
-    this.camPointers = new Map();
+    this.joyTouchId = null;
+    this.joyMouseActive = false;
+    this.harvestTouchId = null;
+    this.camTouches = new Map();
+    this.buttonTouches = new Map();
     this.lastPinchDist = null;
+    this.lastTouchTime = 0;
 
     this._applyEnabledState();
+    this._installMobileBrowserGuards();
     this._bindJoystick();
     this._bindActionButtons();
     this._bindCameraTouch();
+    this._bindGlobalTouchLifecycle();
+  }
+
+  _isRecentTouch() {
+    return Date.now() - this.lastTouchTime < 550;
   }
 
   _applyEnabledState() {
@@ -37,13 +48,53 @@ export class TouchControls {
     }
   }
 
+  _installMobileBrowserGuards() {
+    const prevent = (e) => e.preventDefault();
+
+    // Prevent iOS Safari/Chrome double-tap zoom, long-press selection callouts, and pinch page zoom
+    document.addEventListener('touchstart', (e) => {
+      this.lastTouchTime = Date.now();
+      this.sound?.unlock();
+      e.preventDefault();
+    }, { passive: false });
+
+    document.addEventListener('gesturestart', prevent, { passive: false });
+    document.addEventListener('gesturechange', prevent, { passive: false });
+    document.addEventListener('gestureend', prevent, { passive: false });
+    document.addEventListener('contextmenu', prevent);
+    document.addEventListener('selectstart', prevent);
+    document.addEventListener('dragstart', prevent);
+    document.addEventListener('dblclick', prevent, { passive: false });
+  }
+
   _resetJoystick() {
-    this.joyPointerId = null;
+    this.joyTouchId = null;
+    this.joyMouseActive = false;
     this.move.forward = 0;
     this.move.right = 0;
     if (this.joyKnob) {
       this.joyKnob.style.transform = 'translate(-50%, -50%)';
     }
+  }
+
+  _releaseHarvest() {
+    this.harvestTouchId = null;
+    this.harvestSystem.touchHolding = false;
+    this.btnHarvest?.classList.remove('pressed');
+  }
+
+  resetAll() {
+    this._resetJoystick();
+    this._releaseHarvest();
+    this.camTouches.clear();
+    this.lastPinchDist = null;
+    for (const el of this.buttonTouches.values()) {
+      el.classList.remove('pressed');
+    }
+    this.buttonTouches.clear();
+    this.btnAttack?.classList.remove('pressed');
+    this.btnDodge?.classList.remove('pressed');
+    this.btnSurge?.classList.remove('pressed');
   }
 
   _updateJoystickFromClient(clientX, clientY) {
@@ -70,51 +121,96 @@ export class TouchControls {
     }
   }
 
+  _reconcileActiveTouches(touchList) {
+    if (!touchList || touchList.length === 0) {
+      this.resetAll();
+      return;
+    }
+
+    const activeIds = new Set();
+    for (let i = 0; i < touchList.length; i++) {
+      activeIds.add(touchList[i].identifier);
+    }
+
+    if (this.joyTouchId !== null && !activeIds.has(this.joyTouchId)) {
+      this._resetJoystick();
+    }
+    if (this.harvestTouchId !== null && !activeIds.has(this.harvestTouchId)) {
+      this._releaseHarvest();
+    }
+    for (const id of [...this.camTouches.keys()]) {
+      if (!activeIds.has(id)) this.camTouches.delete(id);
+    }
+    if (this.camTouches.size < 2) this.lastPinchDist = null;
+
+    for (const [id, el] of [...this.buttonTouches.entries()]) {
+      if (!activeIds.has(id)) {
+        el.classList.remove('pressed');
+        this.buttonTouches.delete(id);
+      }
+    }
+  }
+
   _bindJoystick() {
     if (!this.joyBase) return;
 
-    this.joyBase.addEventListener('pointerdown', (e) => {
+    this.joyBase.addEventListener('touchstart', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (this.joyPointerId !== null) return;
-      this.joyPointerId = e.pointerId;
-      this.joyBase.setPointerCapture?.(e.pointerId);
-      this._updateJoystickFromClient(e.clientX, e.clientY);
-    });
+      this.lastTouchTime = Date.now();
+      this.sound?.unlock();
+      if (this.joyTouchId !== null) return;
+      const t = e.changedTouches[0];
+      if (!t) return;
+      this.joyTouchId = t.identifier;
+      this._updateJoystickFromClient(t.clientX, t.clientY);
+    }, { passive: false });
 
-    this.joyBase.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== this.joyPointerId) return;
+    // Desktop mouse fallback when Touch UI is toggled on manually
+    this.joyBase.addEventListener('mousedown', (e) => {
+      if (this._isRecentTouch() || e.button !== 0) return;
       e.preventDefault();
+      e.stopPropagation();
+      this.joyMouseActive = true;
       this._updateJoystickFromClient(e.clientX, e.clientY);
     });
 
-    const endJoy = (e) => {
-      if (e.pointerId !== this.joyPointerId) return;
-      this._resetJoystick();
-    };
-    this.joyBase.addEventListener('pointerup', endJoy);
-    this.joyBase.addEventListener('pointercancel', endJoy);
-    this.joyBase.addEventListener('lostpointercapture', endJoy);
-    window.addEventListener('blur', () => {
-      this._resetJoystick();
-      this.camPointers.clear();
-      this.lastPinchDist = null;
-      this.harvestSystem.touchHolding = false;
+    window.addEventListener('mousemove', (e) => {
+      if (!this.joyMouseActive) return;
+      this._updateJoystickFromClient(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (this.joyMouseActive) this._resetJoystick();
     });
   }
 
   _bindTapButton(el, onPress) {
     if (!el) return;
-    el.addEventListener('pointerdown', (e) => {
+
+    el.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.lastTouchTime = Date.now();
+      this.sound?.unlock();
+      const t = e.changedTouches[0];
+      if (t) this.buttonTouches.set(t.identifier, el);
+      el.classList.add('pressed');
+      onPress();
+    }, { passive: false });
+
+    el.addEventListener('mousedown', (e) => {
+      if (this._isRecentTouch() || e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
       el.classList.add('pressed');
       onPress();
     });
-    const release = () => el.classList.remove('pressed');
-    el.addEventListener('pointerup', release);
-    el.addEventListener('pointercancel', release);
-    el.addEventListener('pointerleave', release);
+    const releaseMouse = () => {
+      if (!this._isRecentTouch()) el.classList.remove('pressed');
+    };
+    el.addEventListener('mouseup', releaseMouse);
+    el.addEventListener('mouseleave', releaseMouse);
   }
 
   _bindActionButtons() {
@@ -131,88 +227,144 @@ export class TouchControls {
     });
 
     if (this.btnHarvest) {
-      let harvestPointerId = null;
-      this.btnHarvest.addEventListener('pointerdown', (e) => {
+      this.btnHarvest.addEventListener('touchstart', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        harvestPointerId = e.pointerId;
-        this.btnHarvest.setPointerCapture?.(e.pointerId);
+        this.lastTouchTime = Date.now();
+        this.sound?.unlock();
+        const t = e.changedTouches[0];
+        if (t) this.harvestTouchId = t.identifier;
+        this.btnHarvest.classList.add('pressed');
+        this.harvestSystem.touchHolding = true;
+      }, { passive: false });
+
+      this.btnHarvest.addEventListener('mousedown', (e) => {
+        if (this._isRecentTouch() || e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
         this.btnHarvest.classList.add('pressed');
         this.harvestSystem.touchHolding = true;
       });
-      const stopHarvest = (e) => {
-        if (harvestPointerId !== null && e.pointerId !== harvestPointerId) return;
-        harvestPointerId = null;
-        this.btnHarvest.classList.remove('pressed');
-        this.harvestSystem.touchHolding = false;
+      const stopMouseHarvest = () => {
+        if (!this._isRecentTouch() && this.harvestTouchId === null) {
+          this._releaseHarvest();
+        }
       };
-      this.btnHarvest.addEventListener('pointerup', stopHarvest);
-      this.btnHarvest.addEventListener('pointercancel', stopHarvest);
-      this.btnHarvest.addEventListener('lostpointercapture', stopHarvest);
+      window.addEventListener('mouseup', stopMouseHarvest);
     }
 
     if (this.btnRespawn) {
-      this.btnRespawn.addEventListener('pointerdown', (e) => {
+      const handleRespawn = (e) => {
         e.preventDefault();
         e.stopPropagation();
+        this.resetAll();
         this.player.respawn();
+      };
+      this.btnRespawn.addEventListener('touchstart', (e) => {
+        this.lastTouchTime = Date.now();
+        handleRespawn(e);
+      }, { passive: false });
+      this.btnRespawn.addEventListener('click', (e) => {
+        if (this._isRecentTouch()) return;
+        handleRespawn(e);
       });
     }
 
     if (this.btnToggle) {
-      this.btnToggle.addEventListener('pointerdown', (e) => {
+      const handleToggle = (e) => {
         e.preventDefault();
         e.stopPropagation();
         this.enabled = !this.enabled;
-        if (!this.enabled) {
-          this._resetJoystick();
-          this.harvestSystem.touchHolding = false;
-        }
+        if (!this.enabled) this.resetAll();
         this._applyEnabledState();
+      };
+      this.btnToggle.addEventListener('touchstart', (e) => {
+        this.lastTouchTime = Date.now();
+        handleToggle(e);
+      }, { passive: false });
+      this.btnToggle.addEventListener('click', (e) => {
+        if (this._isRecentTouch()) return;
+        handleToggle(e);
       });
     }
   }
 
   _bindCameraTouch() {
-    this.canvas.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') return;
+    this.canvas.addEventListener('touchstart', (e) => {
       e.preventDefault();
-      this.camPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      this.canvas.setPointerCapture?.(e.pointerId);
-      if (this.camPointers.size === 2) {
-        const pts = [...this.camPointers.values()];
+      this.lastTouchTime = Date.now();
+      this.sound?.unlock();
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        this.camTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+      }
+      if (this.camTouches.size === 2) {
+        const pts = [...this.camTouches.values()];
         this.lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       }
-    });
+    }, { passive: false });
+  }
 
-    this.canvas.addEventListener('pointermove', (e) => {
-      if (e.pointerType === 'mouse' || !this.camPointers.has(e.pointerId)) return;
+  _bindGlobalTouchLifecycle() {
+    window.addEventListener('touchmove', (e) => {
       e.preventDefault();
-      const prev = this.camPointers.get(e.pointerId);
-      const dx = e.clientX - prev.x;
-      const dy = e.clientY - prev.y;
-      this.camPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      this.lastTouchTime = Date.now();
 
-      if (this.camPointers.size === 1) {
-        this.player.orbitBy(-dx * 0.0055, dy * 0.0045);
-      } else if (this.camPointers.size === 2) {
-        const pts = [...this.camPointers.values()];
-        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-        if (this.lastPinchDist !== null) {
-          this.player.zoomBy((this.lastPinchDist - dist) * 0.025);
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === this.joyTouchId) {
+          this._updateJoystickFromClient(t.clientX, t.clientY);
+        } else if (this.camTouches.has(t.identifier)) {
+          const prev = this.camTouches.get(t.identifier);
+          const dx = t.clientX - prev.x;
+          const dy = t.clientY - prev.y;
+          this.camTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+
+          if (this.camTouches.size === 1) {
+            this.player.orbitBy(-dx * 0.0055, dy * 0.0045);
+          } else if (this.camTouches.size === 2) {
+            const pts = [...this.camTouches.values()];
+            const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+            if (this.lastPinchDist !== null) {
+              this.player.zoomBy((this.lastPinchDist - dist) * 0.025);
+            }
+            this.lastPinchDist = dist;
+          }
         }
-        this.lastPinchDist = dist;
       }
-    });
 
-    const endCam = (e) => {
-      if (!this.camPointers.has(e.pointerId)) return;
-      this.camPointers.delete(e.pointerId);
-      if (this.camPointers.size < 2) this.lastPinchDist = null;
+      this._reconcileActiveTouches(e.touches);
+    }, { passive: false });
+
+    const onTouchEndOrCancel = (e) => {
+      e.preventDefault();
+      this.lastTouchTime = Date.now();
+
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const id = e.changedTouches[i].identifier;
+        if (id === this.joyTouchId) this._resetJoystick();
+        if (id === this.harvestTouchId) this._releaseHarvest();
+        if (this.camTouches.has(id)) {
+          this.camTouches.delete(id);
+          if (this.camTouches.size < 2) this.lastPinchDist = null;
+        }
+        if (this.buttonTouches.has(id)) {
+          this.buttonTouches.get(id).classList.remove('pressed');
+          this.buttonTouches.delete(id);
+        }
+      }
+
+      this._reconcileActiveTouches(e.touches);
     };
-    this.canvas.addEventListener('pointerup', endCam);
-    this.canvas.addEventListener('pointercancel', endCam);
-    this.canvas.addEventListener('lostpointercapture', endCam);
+
+    window.addEventListener('touchend', onTouchEndOrCancel, { passive: false });
+    window.addEventListener('touchcancel', onTouchEndOrCancel, { passive: false });
+
+    window.addEventListener('blur', () => this.resetAll());
+    window.addEventListener('pagehide', () => this.resetAll());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.resetAll();
+    });
   }
 
   update(player, harvestSystem) {

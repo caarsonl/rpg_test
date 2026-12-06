@@ -87,9 +87,14 @@ export class Player {
     });
 
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => {
+    const clearDesktopInput = () => {
       this.keys.clear();
       this.isDraggingOrbit = false;
+    };
+    window.addEventListener('blur', clearDesktopInput);
+    window.addEventListener('pagehide', clearDesktopInput);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) clearDesktopInput();
     });
 
     window.addEventListener('pointerdown', (e) => {

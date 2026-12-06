@@ -12,8 +12,19 @@
     }
   </script>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: none;
+    }
     html, body {
+      position: fixed;
+      inset: 0;
       width: 100%;
       height: 100%;
       overflow: hidden;
@@ -22,8 +33,11 @@
       background: #0d1210;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       color: #e6efe9;
+      -webkit-text-size-adjust: 100%;
     }
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    button { -webkit-appearance: none; appearance: none; }
+    .touch-btn span { pointer-events: none; }
 
     #hud { position: fixed; inset: 0; pointer-events: none; }
 
@@ -279,10 +293,10 @@
     <div id="touch-controls">
       <div id="joy-base"><div id="joy-knob"></div></div>
       <div id="action-pad">
-        <button id="btn-harvest" class="touch-btn cooldown" type="button">HOLD<br />HARVEST</button>
-        <button id="btn-surge" class="touch-btn cooldown" type="button">SURGE</button>
-        <button id="btn-dodge" class="touch-btn" type="button">DODGE</button>
-        <button id="btn-attack" class="touch-btn" type="button">ATK</button>
+        <button id="btn-harvest" class="touch-btn cooldown" type="button"><span>HOLD<br />HARVEST</span></button>
+        <button id="btn-surge" class="touch-btn cooldown" type="button"><span>SURGE</span></button>
+        <button id="btn-dodge" class="touch-btn" type="button"><span>DODGE</span></button>
+        <button id="btn-attack" class="touch-btn" type="button"><span>ATK</span></button>
       </div>
     </div>
 

@@ -47,7 +47,7 @@ const hud = new Hud(camera);
 const terrain = new Terrain(scene);
 const harvestSystem = new HarvestSystem(scene, terrain, sound, hud);
 const player = new Player(scene, camera, terrain, sound, hud);
-const touchControls = new TouchControls(renderer.domElement, player, harvestSystem);
+const touchControls = new TouchControls(renderer.domElement, player, harvestSystem, sound);
 player.setTouchMoveSource(touchControls.move);
 
 const stalker = new MutantEnemy(scene, terrain, sound, hud, (deathPos) => {

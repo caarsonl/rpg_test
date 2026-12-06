@@ -9,9 +9,13 @@ export class SoundSynth {
       if (AudioCtx) this.ctx = new AudioCtx();
     }
     if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume();
+      this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  unlock() {
+    this._ensureContext();
   }
 
   _tone(freqStart, freqEnd, duration, type = 'triangle', gainPeak = 0.14) {
