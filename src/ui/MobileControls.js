@@ -387,7 +387,7 @@ export class MobileControls {
     });
   }
 
-  update(player, harvestSystem, nearestNpc) {
+  update(player, harvestSystem, nearestInteract) {
     if (player.uiModalOpen) {
       if (this.joyTouchId !== null || this.camTouches.size > 0 || this.harvestTouchId !== null) {
         this.resetAll();
@@ -395,18 +395,24 @@ export class MobileControls {
       return;
     }
 
-    this.hasNpcTarget = Boolean(nearestNpc);
+    this.hasNpcTarget = Boolean(nearestInteract);
     if (!this.enabled) return;
 
     if (this.btnDodge) {
       this.btnDodge.classList.toggle('cooldown', player.dodgeCooldown > 0);
     }
+    if (this.btnDash) {
+      this.btnDash.classList.toggle('cooldown', (player.abilities?.dash?.cd || 0) > 0);
+      this.btnDash.classList.toggle('ready', (player.abilities?.dash?.cd || 0) <= 0 && player.radiation >= 35);
+    }
     if (this.btnBolt) {
-      this.btnBolt.classList.toggle('cooldown', player.rangedCooldown > 0);
+      this.btnBolt.classList.toggle('cooldown', (player.abilities?.railgun?.cd || 0) > 0);
+      this.btnBolt.classList.toggle('ready', (player.abilities?.railgun?.cd || 0) <= 0 && player.radiation >= 35);
     }
     if (this.btnSurge) {
-      this.btnSurge.classList.toggle('ready', player.radiation >= 35);
-      this.btnSurge.classList.toggle('cooldown', player.radiation < 35);
+      const novaReady = (player.abilities?.nova?.cd || 0) <= 0;
+      this.btnSurge.classList.toggle('cooldown', !novaReady);
+      this.btnSurge.classList.toggle('ready', novaReady && player.radiation >= 35);
     }
     if (this.btnHarvest) {
       const active = this.hasNpcTarget || harvestSystem.hasTarget;
@@ -414,7 +420,10 @@ export class MobileControls {
       this.btnHarvest.classList.toggle('npc-ready', this.hasNpcTarget);
       this.btnHarvest.classList.toggle('cooldown', !active);
       if (this.btnHarvestSpan) {
-        this.btnHarvestSpan.innerHTML = this.hasNpcTarget ? 'TALK<br />NPC' : 'HOLD<br />HARVEST';
+        if (nearestInteract?.rift) this.btnHarvestSpan.innerHTML = 'ENTER<br />RIFT';
+        else if (nearestInteract?.tier) this.btnHarvestSpan.innerHTML = 'OPEN<br />CACHE';
+        else if (this.hasNpcTarget) this.btnHarvestSpan.innerHTML = 'TALK<br />NPC';
+        else this.btnHarvestSpan.innerHTML = 'HOLD<br />HARVEST';
       }
     }
   }

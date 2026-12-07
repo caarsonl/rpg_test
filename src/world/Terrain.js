@@ -1280,7 +1280,15 @@ export class Terrain {
       group.add(plinth);
 
       this.scene.add(group);
-      this.riftPortals.push({ rift, group, ring, vortex, position: new THREE.Vector3(px, py, pz) });
+      this.riftPortals.push({
+        id: rift.id,
+        name: rift.name,
+        rift,
+        group,
+        ring,
+        vortex,
+        position: new THREE.Vector3(px, py, pz),
+      });
     });
 
     // 7. Dedicated Enclosed Instanced Raid Rift Arena at (0, 0, 340)
