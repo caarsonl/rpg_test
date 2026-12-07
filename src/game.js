@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { WAYPOINTS } from './data/GameData.js';
 import { SkyBackdrop } from './world/SkyBackdrop.js';
-import { Terrain } from './world/Terrain.js';
-import { InteractiveProps } from './world/InteractiveProps.js';
-import { Player } from './entities/Player.js';
+import { Terrain } from './world/Terrain.js?v=4.1';
+import { InteractiveProps } from './world/InteractiveProps.js?v=4.1';
+import { Player } from './entities/Player.js?v=4.1';
 import { CompanionDrone } from './entities/CompanionDrone.js';
-import { EnemyManager } from './entities/EnemyManager.js';
+import { EnemyManager } from './entities/EnemyManager.js?v=4.1';
 import { NpcManager } from './entities/NpcManager.js';
 import { AiRunnerManager } from './entities/AiRunnerManager.js';
 import { InventorySystem } from './systems/InventorySystem.js';
@@ -22,10 +22,10 @@ import { ModalUi } from './ui/ModalUi.js';
 import { WorldMapUi } from './ui/WorldMapUi.js';
 import { ActivityFeedUi } from './ui/ActivityFeedUi.js';
 import { MainMenuUi } from './ui/MainMenuUi.js';
-import { MobileControls } from './ui/MobileControls.js';
+import { MobileControls } from './ui/MobileControls.js?v=4.1';
 import { setTextureAnisotropy } from './graphics/PbrTextures.js';
 import { PostProcessor } from './graphics/PostProcessor.js';
-import { VfxSystem } from './graphics/VfxSystem.js';
+import { VfxSystem } from './graphics/VfxSystem.js?v=4.1';
 import { GraphicsSettings } from './graphics/GraphicsSettings.js';
 
 const isMobile =
@@ -232,7 +232,7 @@ function interactNearest() {
   }
   const nearRift = terrain.getNearestRiftPortal?.(player.position);
   if (nearRift && !dungeonSystem.isInRift) {
-    dungeonSystem.enterRift(nearRift.id, player);
+    dungeonSystem.enterRift(nearRift.id || nearRift.rift?.id, player);
     return true;
   }
   return false;
@@ -431,7 +431,7 @@ function animate() {
   } else if (nearestChest && !modalUi.isOpen && !worldMapUi.isOpen && !player.isDead) {
     hud.updateInteractPrompt({ type: 'chest', label: `Tier ${nearestChest.tier} Supply Cache` }, 0);
   } else if (nearestRift && !modalUi.isOpen && !worldMapUi.isOpen && !player.isDead) {
-    hud.updateInteractPrompt({ type: 'rift', label: nearestRift.name }, 0);
+    hud.updateInteractPrompt({ type: 'rift', label: nearestRift.name || nearestRift.rift?.name || 'Raid Rift' }, 0);
   }
   harvestSystem.update(dt, elapsed, player, hasPromptOverride);
   mobileControls.update(player, harvestSystem, nearestNpc || nearestChest || nearestRift);
