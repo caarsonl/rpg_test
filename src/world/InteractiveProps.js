@@ -171,7 +171,7 @@ export class InteractiveProps {
     const pos = barrel.position;
     this.vfx?.spawnSurgeBurst(pos);
     this.vfx?.spawnHitSparks(pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x9dff4a, true);
-    this.vfx?.addCameraShake(0.45);
+    this.vfx?.addCameraShake(0.22, pos, 24);
     this.sound?.playBossSlam();
     this.hud?.spawnFloatingText(pos.clone().add(new THREE.Vector3(0, 2.4, 0)), 'RAD BLAST!', '#a8ff4a');
 

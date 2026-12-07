@@ -42,11 +42,13 @@ export class Player {
     this.isMounted = false;
 
     // Spawn inside Aegis Sanctuary facing North
-    this.position = new THREE.Vector3(0, terrain.getHeight(0, 11), 11);
+    this.position = new THREE.Vector3(0, terrain.getHeight(0, 10), 10);
     this.facingYaw = Math.PI;
     this.camYaw = 0;
     this.camPitch = 0.44;
     this.camDistance = 9.5;
+    this.smoothCamPos = new THREE.Vector3();
+    this._camNeedsSnap = true;
     this.moveSpeed = 8.2;
 
     // Dodge-roll & i-frames
@@ -1219,7 +1221,7 @@ export class Player {
       }
     }
 
-    // Smooth third-person orbit camera + impact shake
+    // Smooth third-person orbit camera + clean non-accumulating impact shake
     const horiz = Math.cos(this.camPitch) * this.camDistance;
     const vert = Math.sin(this.camPitch) * this.camDistance;
     const desiredCamPos = new THREE.Vector3(
@@ -1230,13 +1232,23 @@ export class Player {
     const groundCam = this.terrain.getHeight(desiredCamPos.x, desiredCamPos.z) + 0.9;
     desiredCamPos.y = Math.max(desiredCamPos.y, groundCam);
 
-    this.camera.position.lerp(desiredCamPos, Math.min(1, dt * 12));
+    if (this._camNeedsSnap || this.smoothCamPos.distanceToSquared(desiredCamPos) > 900) {
+      this.smoothCamPos.copy(desiredCamPos);
+      this._camNeedsSnap = false;
+    } else {
+      this.smoothCamPos.lerp(desiredCamPos, Math.min(1, dt * 12));
+    }
+    this.camera.position.copy(this.smoothCamPos);
     if (this.vfx) {
       this.camera.position.add(this.vfx.getShakeOffset());
     }
     this.camera.lookAt(this.position.x, this.position.y + 1.5, this.position.z);
 
     return { inSafe, radRate: effectiveRadRate };
+  }
+
+  resetCameraSnap() {
+    this._camNeedsSnap = true;
   }
 
   serialize() {

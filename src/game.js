@@ -364,6 +364,8 @@ function animate() {
 
   // Live 3D Cinematic Orbit Camera while on Main Menu (sweeps across Meltdown Reactor & Sanctuary)
   if (mainMenuUi.isOpen) {
+    vfx.clearCameraShake();
+    player.resetCameraSnap();
     const orbitAngle = elapsed * 0.14 + 0.55;
     const focusX = 112;
     const focusZ = -132;
@@ -383,6 +385,8 @@ function animate() {
     postProcessor.render(scene, camera, elapsed);
     return;
   }
+
+  vfx.setListenerPos(player.position);
 
   skyBackdrop.update(dt, player.position);
   progression.update(dt);

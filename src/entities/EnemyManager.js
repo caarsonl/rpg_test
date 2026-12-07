@@ -490,7 +490,6 @@ class WorldEnemy {
         if (this.slamRing) this.slamRing.material.opacity = 0;
         this.sound.playBossSlam();
         this.vfx?.spawnBossSlam(this.position);
-        this.vfx?.addCameraShake(0.45);
         if (distToPlayer < 8.6) {
           player.takeDamage(this.slamDamage || this.cfg.slamDamage, this.position, harvestSystem);
         }

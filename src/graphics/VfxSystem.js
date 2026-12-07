@@ -162,9 +162,19 @@ export class VfxSystem {
 
     this.shakeIntensity = 0;
     this.shakeOffset = new THREE.Vector3();
+    this.listenerPos = null;
     this.ambientTimer = 0;
     this.particleLevel = 'full';
     this.cameraShakeEnabled = true;
+  }
+
+  setListenerPos(pos) {
+    this.listenerPos = pos;
+  }
+
+  clearCameraShake() {
+    this.shakeIntensity = 0;
+    this.shakeOffset.set(0, 0, 0);
   }
 
   applyGraphicsSettings(s) {
@@ -174,14 +184,19 @@ export class VfxSystem {
     this.glowPool.points.visible = vis;
     this.smokePool.points.visible = vis && this.particleLevel !== 'low';
     if (!this.cameraShakeEnabled) {
-      this.shakeIntensity = 0;
-      this.shakeOffset.set(0, 0, 0);
+      this.clearCameraShake();
     }
   }
 
-  addCameraShake(amount) {
+  addCameraShake(amount, sourcePos = null, maxDist = 24) {
     if (!this.cameraShakeEnabled) return;
-    this.shakeIntensity = Math.min(0.65, Math.max(this.shakeIntensity, amount));
+    let eff = amount;
+    if (sourcePos && this.listenerPos) {
+      const dist = sourcePos.distanceTo(this.listenerPos);
+      if (dist >= maxDist) return;
+      eff *= 1 - dist / maxDist;
+    }
+    this.shakeIntensity = Math.min(0.24, Math.max(this.shakeIntensity, eff));
   }
 
   getShakeOffset() {
@@ -245,9 +260,6 @@ export class VfxSystem {
     this.triggerFlash(pos, color, isCrit ? 9.5 : 5.0, isCrit ? 0.22 : 0.14);
     if (isCrit) {
       this.spawnShockwave(pos, 2.8, color, 0.28);
-      this.addCameraShake(0.24);
-    } else {
-      this.addCameraShake(0.09);
     }
   }
 
@@ -358,7 +370,7 @@ export class VfxSystem {
     this.spawnShockwave(pos, 7.6, 0x9cff57, 0.48);
     this.spawnShockwave(pos, 4.6, 0xd8ff99, 0.32);
     this.triggerFlash(pos.clone().add(new THREE.Vector3(0, 1.8, 0)), 0x9cff57, 12.0, 0.38);
-    this.addCameraShake(0.32);
+    this.addCameraShake(0.18, pos, 22);
   }
 
   spawnBossSlam(pos) {
@@ -384,7 +396,7 @@ export class VfxSystem {
     this.spawnDust(pos, 16, 0x625772);
     this.spawnShockwave(pos, 8.8, 0xd86eff, 0.55);
     this.triggerFlash(pos.clone().add(new THREE.Vector3(0, 2.2, 0)), 0xd05cff, 15.0, 0.45);
-    this.addCameraShake(0.45);
+    this.addCameraShake(0.24, pos, 26);
   }
 
   spawnHarvestMote(fromPos, toPos, color = 0x7effaa) {
@@ -497,7 +509,7 @@ export class VfxSystem {
         (Math.random() - 0.5) * 2 * this.shakeIntensity,
         (Math.random() - 0.5) * 2 * this.shakeIntensity,
       );
-      this.shakeIntensity *= Math.pow(0.015, dt);
+      this.shakeIntensity *= Math.pow(0.0018, dt);
     } else {
       this.shakeIntensity = 0;
       this.shakeOffset.set(0, 0, 0);
