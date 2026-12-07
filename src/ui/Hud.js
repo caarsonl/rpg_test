@@ -31,7 +31,7 @@ export class Hud {
     this.questTracker = document.getElementById('quest-tracker');
     this.questTrackerBody = document.getElementById('quest-tracker-body');
     this.questToggleBtn = document.getElementById('quest-collapse-btn');
-    this.questCollapsed = window.innerWidth <= 820;
+    this.questCollapsed = window.innerWidth <= 920 || window.innerHeight <= 520;
 
     this.interactBox = document.getElementById('interact-box');
     this.interactLabel = document.getElementById('interact-label');

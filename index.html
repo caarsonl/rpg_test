@@ -779,15 +779,15 @@
     #touch-controls { position: fixed; inset: 0; pointer-events: none; display: none; touch-action: none; z-index: 16; }
     body.touch-active #touch-controls { display: block; }
     body.touch-active #bottom-left-stack { display: none; }
-    body.touch-active #interact-box { bottom: calc(185px + env(safe-area-inset-bottom)); }
+    body.touch-active #interact-box { bottom: calc(82px + env(safe-area-inset-bottom)); }
     body.touch-active #action-dock { bottom: calc(8px + env(safe-area-inset-bottom)); padding: 4px 6px; }
     body.touch-active .hot-slot { width: 42px; height: 38px; font-size: 8px; }
     body.touch-active .hot-slot.util { width: 38px; }
-    body.touch-active #minimap-canvas { width: 96px; height: 96px; }
+    body.touch-active #minimap-canvas { width: 92px; height: 92px; }
 
     #joy-base {
-      position: absolute; left: calc(18px + env(safe-area-inset-left)); bottom: calc(74px + env(safe-area-inset-bottom));
-      width: 110px; height: 110px; border-radius: 50%;
+      position: absolute; left: calc(18px + env(safe-area-inset-left)); bottom: calc(24px + env(safe-area-inset-bottom));
+      width: 108px; height: 108px; border-radius: 50%;
       background: rgba(16, 26, 22, 0.52); border: 2px solid rgba(145, 235, 165, 0.42);
       pointer-events: auto; touch-action: none;
     }
@@ -797,7 +797,7 @@
       border: 2px solid rgba(215, 255, 220, 0.75); pointer-events: none;
     }
     #action-pad {
-      position: absolute; right: calc(14px + env(safe-area-inset-right)); bottom: calc(72px + env(safe-area-inset-bottom));
+      position: absolute; right: calc(14px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom));
       width: 196px; height: 184px; pointer-events: none; touch-action: none;
     }
     .touch-btn {
@@ -818,12 +818,213 @@
     #btn-surge { right: 4px; bottom: 80px; width: 56px; height: 56px; font-size: 9px; border-color: rgba(175, 255, 70, 0.8); }
     #btn-harvest { right: 68px; bottom: 72px; width: 56px; height: 56px; font-size: 8px; line-height: 1.15; }
 
-    @media (max-width: 760px) {
-      #top-center-stack { width: min(300px, calc(100vw - 240px)); }
-      .hot-slot { width: 40px; height: 40px; font-size: 8px; }
-      .hot-slot.util { width: 36px; }
-      #action-pad { transform: scale(0.86); transform-origin: bottom right; }
-      .cc-grid-3 { grid-template-columns: 1fr; }
+    /* ============ PHONE LANDSCAPE OPTIMIZATION (short screens <= 520px height) ============ */
+    @media (max-height: 520px) {
+      #top-left-stack {
+        top: calc(4px + env(safe-area-inset-top));
+        left: calc(6px + env(safe-area-inset-left));
+        width: min(210px, 34vw);
+        gap: 4px;
+      }
+      #vitals { padding: 5px 7px; border-radius: 8px; }
+      .vitals-identity { margin-bottom: 2px; padding-bottom: 2px; font-size: 8px; }
+      #power-badge { font-size: 8px; }
+      #weapon-style-badge { font-size: 7.5px; padding: 0 3px; }
+      .vitals-header { margin-bottom: 3px; font-size: 8.5px; }
+      #level-badge { padding: 1px 4px; font-size: 8.5px; }
+      #class-badge, .zone-pill { font-size: 8px; }
+      #shards-text { font-size: 9.5px; }
+      .bar-row { margin-bottom: 3px; }
+      .bar-label { font-size: 8px; margin-bottom: 1px; }
+      .bar-track { height: 6px; }
+      #rad-status { display: none; }
+      #quest-tracker { padding: 4px 7px; font-size: 8.5px; border-radius: 7px; }
+      .qt-head { font-size: 8px; }
+      #quest-collapse-btn { width: 16px; height: 16px; font-size: 10px; }
+
+      #top-center-stack {
+        top: calc(4px + env(safe-area-inset-top));
+        width: min(260px, calc(100vw - 400px));
+        gap: 3px;
+      }
+      .status-pill { padding: 2px 7px; font-size: 8px; }
+      #boss-bar { padding: 4px 7px; }
+      #boss-name { font-size: 8.5px; margin-bottom: 2px; }
+      #boss-track { height: 10px; }
+      #boss-hp-text { font-size: 8px; line-height: 10px; }
+      #zone-banner { padding: 3px 12px; }
+      #zone-banner-title { font-size: 11px; }
+      #zone-banner-sub { font-size: 8.5px; }
+
+      #minimap-wrap {
+        top: calc(4px + env(safe-area-inset-top));
+        right: calc(6px + env(safe-area-inset-right));
+        gap: 3px;
+      }
+      #minimap-canvas, body.touch-active #minimap-canvas { width: 58px; height: 58px; }
+      .mini-pill-row { gap: 3px; }
+      .mini-btn { padding: 2px 5px; font-size: 7.5px; border-radius: 4px; }
+
+      /* Zero-overlap ergonomic thumb zones on phone landscape */
+      #joy-base {
+        left: calc(12px + env(safe-area-inset-left));
+        bottom: calc(8px + env(safe-area-inset-bottom));
+        width: 88px;
+        height: 88px;
+      }
+      #joy-knob { width: 36px; height: 36px; }
+      #action-pad {
+        right: calc(8px + env(safe-area-inset-right));
+        bottom: calc(6px + env(safe-area-inset-bottom));
+        transform: scale(0.74);
+        transform-origin: bottom right;
+      }
+
+      /* Deduplicate DASH/NOVA/RAIL from bottom dock when Touch pad is active on phone */
+      body.touch-active #slot-dash,
+      body.touch-active #slot-nova,
+      body.touch-active #slot-rail,
+      body.touch-active .hot-sep { display: none; }
+
+      #action-dock, body.touch-active #action-dock {
+        bottom: calc(5px + env(safe-area-inset-bottom));
+        padding: 3px 6px 4px;
+        gap: 3px;
+        border-radius: 8px;
+      }
+      #xp-text { font-size: 8px; }
+      #xp-track { height: 4px; }
+      #hotbar { gap: 3px; }
+      .hot-slot, body.touch-active .hot-slot { width: 38px; height: 32px; font-size: 7.5px; border-radius: 6px; }
+      .hot-slot.util, body.touch-active .hot-slot.util { width: 36px; }
+      .hot-key { font-size: 7px; top: 1px; left: 3px; }
+      .hot-qty { font-size: 7.5px; bottom: 1px; right: 3px; }
+      .cd-num { font-size: 11px; }
+
+      #interact-box, body.touch-active #interact-box {
+        bottom: calc(54px + env(safe-area-inset-bottom));
+        min-width: 148px;
+        padding: 4px 10px;
+        border-radius: 7px;
+      }
+      #interact-label { font-size: 9.5px; margin-bottom: 2px; }
+      #harvest-track { height: 5px; }
+
+      /* Compact Main Menu & Modals for Phone Landscape */
+      #main-menu-overlay { padding: 8px; }
+      #main-menu-content { padding: 12px 16px; max-height: 95vh; border-radius: 10px; }
+      .mm-title { font-size: 28px; margin-top: 4px; }
+      .mm-subtitle { font-size: 10px; }
+      .mm-tagline { font-size: 9.5px; margin: 6px auto 10px; line-height: 1.35; }
+      .mm-actions { gap: 6px; }
+      .mm-btn { padding: 7px 12px; }
+      .mm-btn-title { font-size: 11px; }
+      .mm-btn-sub { font-size: 8.5px; }
+      .mm-footer { margin-top: 8px; font-size: 8.5px; }
+
+      #modal-overlay, #worldmap-overlay { padding: 6px; }
+      #modal-card, #worldmap-card { width: 98vw; max-height: 95vh; }
+      #modal-head, #worldmap-head { padding: 7px 11px; }
+      #modal-title, #worldmap-title { font-size: 12px; }
+      #modal-subtitle, #worldmap-status { font-size: 9.5px; }
+      #modal-close, #worldmap-close { padding: 4px 9px; font-size: 10px; }
+      #modal-tabs {
+        flex-wrap: nowrap;
+        flex-shrink: 0;
+        align-items: center;
+        min-height: 32px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        -webkit-overflow-scrolling: touch;
+        padding: 5px 10px;
+        gap: 4px;
+      }
+      .tab-btn { padding: 4px 8px; font-size: 9px; flex-shrink: 0; line-height: 1.2; }
+      #modal-body { padding: 8px 11px; }
+      #worldmap-canvas { width: min(230px, 44vw); height: min(230px, 44vw); }
+    }
+
+    /* ============ PHONE PORTRAIT OPTIMIZATION (narrow screens <= 600px width) ============ */
+    @media (max-width: 600px) and (orientation: portrait) {
+      #top-left-stack {
+        top: calc(6px + env(safe-area-inset-top));
+        left: calc(6px + env(safe-area-inset-left));
+        width: min(190px, 48.5vw);
+        gap: 4px;
+      }
+      #vitals { padding: 5px 7px; border-radius: 8px; }
+      .vitals-identity { margin-bottom: 2px; padding-bottom: 2px; font-size: 7.5px; }
+      #power-badge { font-size: 7.5px; }
+      #weapon-style-badge { font-size: 7px; padding: 0 3px; }
+      .vitals-header { margin-bottom: 3px; font-size: 8px; gap: 3px; }
+      #level-badge { padding: 1px 4px; font-size: 8px; }
+      #class-badge, .zone-pill { font-size: 7.5px; }
+      #shards-text { font-size: 9px; }
+      .bar-row { margin-bottom: 3px; }
+      .bar-label { font-size: 8px; margin-bottom: 1px; }
+      .bar-track { height: 7px; }
+      #rad-status { display: none; }
+      #quest-tracker { padding: 4px 7px; font-size: 8.5px; border-radius: 7px; }
+
+      #minimap-wrap {
+        top: calc(6px + env(safe-area-inset-top));
+        right: calc(6px + env(safe-area-inset-right));
+        gap: 3px;
+      }
+      #minimap-canvas, body.touch-active #minimap-canvas { width: 58px; height: 58px; }
+      .mini-pill-row { gap: 3px; }
+      .mini-btn { padding: 2px 4px; font-size: 7.5px; border-radius: 4px; }
+
+      /* Push top-center status pills cleanly below top-left & top-right on portrait phones */
+      #top-center-stack {
+        top: calc(128px + env(safe-area-inset-top));
+        width: 94vw;
+      }
+
+      /* Deduplicate DASH/NOVA/RAIL from bottom dock on portrait touch */
+      body.touch-active #slot-dash,
+      body.touch-active #slot-nova,
+      body.touch-active #slot-rail,
+      body.touch-active .hot-sep { display: none; }
+
+      #action-dock, body.touch-active #action-dock {
+        bottom: calc(6px + env(safe-area-inset-bottom));
+        padding: 4px 6px;
+      }
+      .hot-slot, body.touch-active .hot-slot { width: 42px; height: 38px; font-size: 8px; }
+      .hot-slot.util, body.touch-active .hot-slot.util { width: 40px; }
+
+      #joy-base {
+        left: calc(14px + env(safe-area-inset-left));
+        bottom: calc(82px + env(safe-area-inset-bottom));
+        width: 92px;
+        height: 92px;
+      }
+      #joy-knob { width: 38px; height: 38px; }
+      #action-pad {
+        right: calc(8px + env(safe-area-inset-right));
+        bottom: calc(80px + env(safe-area-inset-bottom));
+        transform: scale(0.78);
+        transform-origin: bottom right;
+      }
+      #interact-box, body.touch-active #interact-box {
+        bottom: calc(236px + env(safe-area-inset-bottom));
+        min-width: 170px;
+        padding: 5px 10px;
+      }
+
+      .cc-grid-3, .cc-grid-2 { grid-template-columns: 1fr; }
+      #modal-tabs {
+        flex-wrap: nowrap;
+        flex-shrink: 0;
+        align-items: center;
+        min-height: 34px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        -webkit-overflow-scrolling: touch;
+      }
+      .tab-btn { flex-shrink: 0; line-height: 1.2; }
+      .gfx-preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
   </style>
   <script>
@@ -1123,6 +1324,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=4.1"></script>
+  <script type="module" src="./src/game.js?v=4.2"></script>
 </body>
 </html>

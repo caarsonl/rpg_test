@@ -16,7 +16,7 @@ import { WorldEventSystem } from './systems/WorldEventSystem.js';
 import { DungeonSystem } from './systems/DungeonSystem.js';
 import { SaveSystem } from './systems/SaveSystem.js';
 import { SoundSynth } from './systems/SoundSynth.js';
-import { Hud } from './ui/Hud.js';
+import { Hud } from './ui/Hud.js?v=4.2';
 import { Minimap } from './ui/Minimap.js';
 import { ModalUi } from './ui/ModalUi.js';
 import { WorldMapUi } from './ui/WorldMapUi.js';
