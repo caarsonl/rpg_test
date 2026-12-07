@@ -421,6 +421,7 @@ export class MobileControls {
       this.btnHarvest.classList.toggle('cooldown', !active);
       if (this.btnHarvestSpan) {
         if (nearestInteract?.rift) this.btnHarvestSpan.innerHTML = 'ENTER<br />RIFT';
+        else if (nearestInteract?.payload) this.btnHarvestSpan.innerHTML = 'PICK<br />UP';
         else if (nearestInteract?.tier) this.btnHarvestSpan.innerHTML = 'OPEN<br />CACHE';
         else if (this.hasNpcTarget) this.btnHarvestSpan.innerHTML = 'TALK<br />NPC';
         else this.btnHarvestSpan.innerHTML = 'HOLD<br />HARVEST';

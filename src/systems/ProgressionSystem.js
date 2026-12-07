@@ -11,7 +11,7 @@ import {
   PLAYER_TITLES,
   DIFFICULTIES,
   SUIT_PRESETS,
-} from '../data/GameData.js';
+} from '../data/GameData.js?v=5.0';
 
 export class ProgressionSystem {
   constructor(inventory, sound, hud) {
@@ -38,6 +38,7 @@ export class ProgressionSystem {
     this.droneMode = 'laser';
 
     this.talents = Object.fromEntries(TALENTS.map((t) => [t.id, 0]));
+    this.attributes = { str: 0, agi: 0, vit: 0, tech: 0, luck: 0 };
     this.discoveredWaypoints = new Set(WAYPOINTS.filter((w) => w.unlockedByDefault).map((w) => w.id));
     this.reputation = 0;
 
@@ -96,6 +97,55 @@ export class ProgressionSystem {
 
   getAvailableTalentPoints() {
     return Math.max(0, this.getTotalTalentPoints() - this.getSpentTalentPoints());
+  }
+
+  // Manual RPG Attribute Points (+3 per level, including Lv.1 = 3 starter points!)
+  getSpentAttrPoints() {
+    return Object.values(this.attributes).reduce((a, b) => a + b, 0);
+  }
+
+  getTotalAttrPoints() {
+    return (this.player?.level || 1) * 3;
+  }
+
+  getAvailableAttrPoints() {
+    return Math.max(0, this.getTotalAttrPoints() - this.getSpentAttrPoints());
+  }
+
+  investAttribute(attrId, amount = 1) {
+    if (!(attrId in this.attributes)) return false;
+    const avail = this.getAvailableAttrPoints();
+    if (avail <= 0) return false;
+    const spend = Math.min(avail, Math.max(1, amount));
+    this.attributes[attrId] += spend;
+    this.player?.syncStatsAndVisuals();
+    this.sound?.playCraft();
+    this._emit();
+    return true;
+  }
+
+  resetAttributes() {
+    this.attributes = { str: 0, agi: 0, vit: 0, tech: 0, luck: 0 };
+    this.player?.syncStatsAndVisuals();
+    this.sound?.playNpcGreet();
+    this._emit();
+  }
+
+  getAttributeMods() {
+    const a = this.attributes;
+    return {
+      atkBonus: (a.str || 0) * 3,
+      critDmgBonus: (a.str || 0) * 0.015,
+      critBonus: (a.agi || 0) * 1.5 + (a.luck || 0) * 1,
+      moveSpeedPct: (a.agi || 0) * 0.02,
+      cdr: (a.agi || 0) * 0.01 + (a.tech || 0) * 0.015,
+      maxHpBonus: (a.vit || 0) * 18,
+      defBonus: (a.vit || 0) * 1.5,
+      radResBonus: (a.vit || 0) * 1,
+      skillPct: (a.tech || 0) * 0.04,
+      dronePct: (a.tech || 0) * 0.04,
+      lootPct: (a.luck || 0) * 0.05,
+    };
   }
 
   investTalent(talentId) {
@@ -377,6 +427,7 @@ export class ProgressionSystem {
       droneTier: this.droneTier,
       droneMode: this.droneMode,
       talents: { ...this.talents },
+      attributes: { ...this.attributes },
       discoveredWaypoints: [...this.discoveredWaypoints],
       reputation: this.reputation,
       bounties: JSON.parse(JSON.stringify(this.bounties)),
@@ -406,6 +457,15 @@ export class ProgressionSystem {
           this.talents[t.id] = Math.max(0, Math.min(t.maxRank, data.talents[t.id]));
         }
       }
+    }
+    if (data.attributes && typeof data.attributes === 'object') {
+      for (const k of ['str', 'agi', 'vit', 'tech', 'luck']) {
+        if (typeof data.attributes[k] === 'number') {
+          this.attributes[k] = Math.max(0, Math.floor(data.attributes[k]));
+        }
+      }
+    } else {
+      this.attributes = { str: 0, agi: 0, vit: 0, tech: 0, luck: 0 };
     }
     if (Array.isArray(data.discoveredWaypoints)) {
       this.discoveredWaypoints = new Set([

@@ -691,23 +691,42 @@ export class EnemyManager {
     this.progression?.addReputation(enemy.isBoss ? 120 : enemy.eliteMod ? 28 : 12);
 
     const luck = (this.player.stats.lootMult || 1) - 1;
-    const dropGearChance = enemy.isBoss ? 1.0 : enemy.eliteMod || enemy.isEvent ? 0.65 : 0.36 + luck * 0.2;
+    const dropGearChance = enemy.isBoss ? 1.0 : enemy.eliteMod || enemy.isEvent ? 0.65 : 0.38 + luck * 0.2;
     let rolledGear = null;
     if (Math.random() < dropGearChance) {
-      rolledGear = this.player.inventory.rollGearDrop(enemy.level, enemy.isBoss || Boolean(enemy.eliteMod), luck);
-      if (rolledGear?.rarity === 'legendary' || rolledGear?.rarity === 'epic') {
-        this.sound?.playLegendaryDrop();
-        this.activityFeed?.push('LOOT', `Found ${rolledGear.rarity.toUpperCase()} ${rolledGear.name}!`, rolledGear.rarity === 'legendary' ? '#ffb84d' : '#df87ff');
+      if (this.lootDropManager) {
+        const bp = this.player.inventory.rollGearBlueprint(enemy.level, enemy.isBoss || Boolean(enemy.eliteMod), luck);
+        this.lootDropManager.spawnGearDrop(enemy.position, bp.baseId, bp.rarity);
+        if (bp.rarity === 'legendary' || bp.rarity === 'epic') {
+          this.sound?.playLegendaryDrop();
+          this.activityFeed?.push('LOOT', `${bp.rarity.toUpperCase()} Loot Beam dropped by ${enemy.name}!`, bp.rarity === 'legendary' ? '#ffb84d' : '#df87ff');
+        }
+      } else {
+        rolledGear = this.player.inventory.rollGearDrop(enemy.level, enemy.isBoss || Boolean(enemy.eliteMod), luck);
       }
     }
 
-    // Isotope Gem drop on Bosses (100%) or Elites (35%)!
+    // Isotope Gem 3D beam drop on Bosses (100%) or Elites (35%)!
     if (enemy.isBoss || (enemy.eliteMod && Math.random() < 0.35)) {
-      const gem = this.player.inventory.rollGemDrop(enemy.isBoss ? 'rare' : 'uncommon');
-      if (gem) {
-        this.hud?.spawnFloatingText(enemy.position.clone().add(new THREE.Vector3(0, 2.8, 0)), `◆ GEM: ${gem.name}`, gem.color);
-        this.activityFeed?.push('LOOT', `Socketable Gem dropped: ${gem.name}!`, gem.color);
+      if (this.lootDropManager) {
+        const minR = enemy.isBoss ? 'rare' : 'uncommon';
+        const gemPool = minR === 'rare'
+          ? ['gem_ruby', 'gem_cherenkov', 'gem_volt', 'gem_radcore', 'gem_chrono']
+          : ['gem_onyx', 'gem_ruby', 'gem_cherenkov', 'gem_volt', 'gem_radcore'];
+        const gid = gemPool[Math.floor(Math.random() * gemPool.length)];
+        this.lootDropManager.spawnGemDrop(enemy.position, gid);
+      } else {
+        const gem = this.player.inventory.rollGemDrop(enemy.isBoss ? 'rare' : 'uncommon');
+        if (gem) {
+          this.hud?.spawnFloatingText(enemy.position.clone().add(new THREE.Vector3(0, 2.8, 0)), `◆ GEM: ${gem.name}`, gem.color);
+        }
       }
+    }
+
+    // Occasional Buff Ration/Stim drop from Elites & Bosses
+    if ((enemy.isBoss || enemy.eliteMod) && Math.random() < 0.4 && this.lootDropManager) {
+      const stims = ['rad_steak', 'cherenkov_elixir', 'leadskin_stim', 'turbo_amp'];
+      this.lootDropManager.spawnItemDrop(enemy.position, stims[Math.floor(Math.random() * stims.length)], 1);
     }
 
     if (enemy.isBoss) {

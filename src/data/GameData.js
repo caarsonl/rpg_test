@@ -406,33 +406,316 @@ export const ITEMS = {
     visorColor: 0xffb84d,
     desc: 'Full tactical radiation visor synced to BIT-07 targeting telemetry.',
   },
+
+  // Gloves (Slot 4)
+  leather_wraps: {
+    id: 'leather_wraps',
+    name: 'Scavenger Wraps',
+    type: 'gloves',
+    slot: 'gloves',
+    rarity: 'common',
+    sellValue: 10,
+    atk: 3,
+    def: 2,
+    crit: 2,
+    desc: 'Reinforced leather grip tape for steadier weapon swings.',
+  },
+  moss_grips: {
+    id: 'moss_grips',
+    name: 'Moss-Weave Grips',
+    type: 'gloves',
+    slot: 'gloves',
+    rarity: 'uncommon',
+    buyValue: 55,
+    sellValue: 22,
+    atk: 8,
+    def: 5,
+    crit: 5,
+    radRes: 6,
+    desc: 'Flexible bio-mesh gauntlets woven with Cherenkov moss.',
+  },
+  chitin_gauntlets: {
+    id: 'chitin_gauntlets',
+    name: 'Chitin Knuckle Gauntlets',
+    type: 'gloves',
+    slot: 'gloves',
+    rarity: 'rare',
+    sellValue: 52,
+    atk: 15,
+    def: 9,
+    crit: 8,
+    desc: 'Spiked mutant carapace gauntlets delivering brutal finishers.',
+  },
+  reactor_grips: {
+    id: 'reactor_grips',
+    name: 'Meltdown Servogrips',
+    type: 'gloves',
+    slot: 'gloves',
+    rarity: 'epic',
+    sellValue: 96,
+    atk: 24,
+    def: 14,
+    crit: 11,
+    radRes: 10,
+    desc: 'Hydraulic containment gauntlets amplifying melee & rifle output.',
+  },
+  apex_claw_gauntlets: {
+    id: 'apex_claw_gauntlets',
+    name: 'Apex Sovereign Gauntlets',
+    type: 'gloves',
+    slot: 'gloves',
+    rarity: 'legendary',
+    sellValue: 155,
+    atk: 35,
+    def: 20,
+    crit: 16,
+    radRes: 14,
+    desc: 'Apex-forged power gauntlets crackling with Cherenkov plasma.',
+  },
+
+  // Boots (Slot 5)
+  wasteland_boots: {
+    id: 'wasteland_boots',
+    name: 'Wasteland Treads',
+    type: 'boots',
+    slot: 'boots',
+    rarity: 'common',
+    sellValue: 10,
+    def: 3,
+    maxHp: 15,
+    moveSpeed: 3,
+    desc: 'Steel-toed boots built for cracked radioactive asphalt.',
+  },
+  strider_treads: {
+    id: 'strider_treads',
+    name: 'Moss Strider Boots',
+    type: 'boots',
+    slot: 'boots',
+    rarity: 'uncommon',
+    buyValue: 58,
+    sellValue: 24,
+    def: 7,
+    maxHp: 35,
+    moveSpeed: 7,
+    radRes: 6,
+    desc: 'Shock-absorbing ranger treads (+7% Move Speed).',
+  },
+  isotope_greaves: {
+    id: 'isotope_greaves',
+    name: 'Isotope Greaves',
+    type: 'boots',
+    slot: 'boots',
+    rarity: 'rare',
+    sellValue: 54,
+    def: 13,
+    maxHp: 65,
+    moveSpeed: 10,
+    radRes: 10,
+    desc: 'Lead-plated shin armor with magnetic stride dampers.',
+  },
+  containment_boots: {
+    id: 'containment_boots',
+    name: 'Containment Mag-Boots',
+    type: 'boots',
+    slot: 'boots',
+    rarity: 'epic',
+    sellValue: 98,
+    def: 20,
+    maxHp: 110,
+    moveSpeed: 13,
+    radRes: 14,
+    desc: 'Reactor-grade hover-assisted boots built for meltdown zones.',
+  },
+  apex_thruster_boots: {
+    id: 'apex_thruster_boots',
+    name: 'Apex Thruster Greaves',
+    type: 'boots',
+    slot: 'boots',
+    rarity: 'legendary',
+    sellValue: 158,
+    def: 28,
+    maxHp: 160,
+    moveSpeed: 18,
+    radRes: 18,
+    desc: 'Micro-thruster greaves granting relentless agility in combat.',
+  },
+
+  // Relics / Rings (Slot 6)
+  rusty_dogtag: {
+    id: 'rusty_dogtag',
+    name: 'Sanctuary Dogtag',
+    type: 'relic',
+    slot: 'relic',
+    rarity: 'common',
+    sellValue: 12,
+    maxHp: 15,
+    crit: 2,
+    desc: 'Worn Aegis runner identification tag — a lucky charm.',
+  },
+  geiger_charm: {
+    id: 'geiger_charm',
+    name: 'Geiger Coil Ring',
+    type: 'relic',
+    slot: 'relic',
+    rarity: 'uncommon',
+    buyValue: 62,
+    sellValue: 25,
+    atk: 6,
+    crit: 5,
+    radRes: 8,
+    desc: 'Hums softly in fallout zones, boosting focus and resilience.',
+  },
+  cherenkov_signet: {
+    id: 'cherenkov_signet',
+    name: 'Cherenkov Signet',
+    type: 'relic',
+    slot: 'relic',
+    rarity: 'rare',
+    sellValue: 56,
+    atk: 12,
+    crit: 9,
+    skillPower: 10,
+    desc: 'Crystallized isotope ring amplifying ability power (+10% Skill DMG).',
+  },
+  meltdown_core_ring: {
+    id: 'meltdown_core_ring',
+    name: 'Meltdown Core Seal',
+    type: 'relic',
+    slot: 'relic',
+    rarity: 'epic',
+    sellValue: 105,
+    atk: 20,
+    maxHp: 85,
+    crit: 12,
+    skillPower: 18,
+    desc: 'Miniature containment ring pulsing with harnessed fission energy.',
+  },
+  singularity_halo_relic: {
+    id: 'singularity_halo_relic',
+    name: 'Singularity Halo Relic',
+    type: 'relic',
+    slot: 'relic',
+    rarity: 'legendary',
+    sellValue: 175,
+    atk: 30,
+    maxHp: 140,
+    crit: 16,
+    skillPower: 26,
+    radRes: 15,
+    desc: 'Mythic basin artifact radiating pure Apex combat mastery.',
+  },
+
+  // Timed RPG Buff Stims & Rations (90s active buffs!)
+  rad_steak: {
+    id: 'rad_steak',
+    name: 'Seared Rad-Steak',
+    type: 'buff',
+    rarity: 'uncommon',
+    buyValue: 26,
+    sellValue: 10,
+    buffId: 'buff_atk',
+    buffName: 'Rad-Steak (+25% ATK)',
+    buffIcon: '🥩',
+    buffDuration: 90,
+    buffColor: '#ff944d',
+    buffMods: { atkPct: 0.25 },
+    desc: 'Wasteland grilled ration: +25% ATK for 90 seconds.',
+  },
+  cherenkov_elixir: {
+    id: 'cherenkov_elixir',
+    name: 'Cherenkov Elixir',
+    type: 'buff',
+    rarity: 'rare',
+    buyValue: 34,
+    sellValue: 14,
+    buffId: 'buff_crit',
+    buffName: 'Cherenkov (+20% CRIT)',
+    buffIcon: '🧪',
+    buffDuration: 90,
+    buffColor: '#ffe066',
+    buffMods: { critBonus: 20, critDmgBonus: 0.25 },
+    desc: 'Glowing tonic: +20% Crit Chance & +25% Crit DMG for 90 seconds.',
+  },
+  leadskin_stim: {
+    id: 'leadskin_stim',
+    name: 'Lead-Skin Stim',
+    type: 'buff',
+    rarity: 'rare',
+    buyValue: 32,
+    sellValue: 13,
+    buffId: 'buff_def',
+    buffName: 'Lead-Skin (+35% DEF/RAD)',
+    buffIcon: '🛡',
+    buffDuration: 90,
+    buffColor: '#68fff0',
+    buffMods: { defPct: 0.35, radResBonus: 20 },
+    desc: 'Dermal barrier injector: +35% DEF & +20% Rad Res for 90 seconds.',
+  },
+  turbo_amp: {
+    id: 'turbo_amp',
+    name: 'Turbo Adrenaline Amp',
+    type: 'buff',
+    rarity: 'epic',
+    buyValue: 40,
+    sellValue: 16,
+    buffId: 'buff_haste',
+    buffName: 'Turbo (+25% SPD/-15% CD)',
+    buffIcon: '⚡',
+    buffDuration: 90,
+    buffColor: '#a8ff4a',
+    buffMods: { moveSpeedPct: 0.25, cdrBonus: 0.15 },
+    desc: 'Neural accelerator: +25% Move Speed & -15% Cooldowns for 90 seconds.',
+  },
 };
 
 export const CRAFT_RECIPES = [
   { id: 'craft_suture', output: 'bio_suture', qty: 2, shards: 10, ingredients: { moss: 2, gland: 1 } },
   { id: 'craft_tonic', output: 'chelation_tonic', qty: 2, shards: 12, ingredients: { moss: 3, quartz: 1 } },
   { id: 'craft_mutagen', output: 'mutagen_vial', qty: 1, shards: 12, ingredients: { gland: 2 } },
+  { id: 'craft_rad_steak', output: 'rad_steak', qty: 2, shards: 16, ingredients: { gland: 2, moss: 2 } },
+  { id: 'craft_cherenkov_elixir', output: 'cherenkov_elixir', qty: 2, shards: 22, ingredients: { quartz: 2, gland: 2 } },
+  { id: 'craft_leadskin_stim', output: 'leadskin_stim', qty: 2, shards: 22, ingredients: { moss: 3, chitin: 1 } },
+  { id: 'craft_turbo_amp', output: 'turbo_amp', qty: 1, shards: 28, ingredients: { quartz: 3, gland: 3 } },
   { id: 'craft_quartz_blade', output: 'quartz_blade', qty: 1, shards: 28, ingredients: { quartz: 4, gland: 2 } },
   { id: 'craft_moss_vest', output: 'moss_vest', qty: 1, shards: 24, ingredients: { moss: 6, gland: 2 } },
   { id: 'craft_rebreather', output: 'carbon_rebreather', qty: 1, shards: 22, ingredients: { moss: 4, quartz: 2 } },
+  { id: 'craft_moss_grips', output: 'moss_grips', qty: 1, shards: 24, ingredients: { moss: 4, gland: 2 } },
+  { id: 'craft_strider_treads', output: 'strider_treads', qty: 1, shards: 26, ingredients: { moss: 5, quartz: 2 } },
+  { id: 'craft_geiger_charm', output: 'geiger_charm', qty: 1, shards: 28, ingredients: { quartz: 3, gland: 2 } },
   { id: 'craft_isotope_glaive', output: 'isotope_glaive', qty: 1, shards: 60, ingredients: { quartz: 6, gland: 4, chitin: 3 } },
   { id: 'craft_carapace_plate', output: 'carapace_plate', qty: 1, shards: 55, ingredients: { moss: 6, chitin: 4 } },
   { id: 'craft_cherenkov_mask', output: 'cherenkov_mask', qty: 1, shards: 50, ingredients: { quartz: 5, chitin: 2, gland: 2 } },
+  { id: 'craft_chitin_gauntlets', output: 'chitin_gauntlets', qty: 1, shards: 52, ingredients: { chitin: 4, gland: 3 } },
+  { id: 'craft_isotope_greaves', output: 'isotope_greaves', qty: 1, shards: 54, ingredients: { chitin: 4, quartz: 4 } },
+  { id: 'craft_cherenkov_signet', output: 'cherenkov_signet', qty: 1, shards: 58, ingredients: { quartz: 5, gland: 3 } },
   { id: 'craft_meltdown_reaver', output: 'meltdown_reaver', qty: 1, shards: 95, ingredients: { reactor_cell: 2, quartz: 6, chitin: 4 } },
   { id: 'craft_reactor_hazmat', output: 'reactor_hazmat', qty: 1, shards: 90, ingredients: { reactor_cell: 2, chitin: 5, moss: 8 } },
+  { id: 'craft_reactor_grips', output: 'reactor_grips', qty: 1, shards: 88, ingredients: { reactor_cell: 1, chitin: 4, quartz: 5 } },
+  { id: 'craft_containment_boots', output: 'containment_boots', qty: 1, shards: 88, ingredients: { reactor_cell: 1, chitin: 4, moss: 6 } },
+  { id: 'craft_meltdown_core_ring', output: 'meltdown_core_ring', qty: 1, shards: 95, ingredients: { reactor_cell: 2, quartz: 5 } },
   { id: 'craft_behemoth_sword', output: 'behemoth_greatsword', qty: 1, shards: 160, ingredients: { apex_core: 1, reactor_cell: 2, chitin: 6 } },
   { id: 'craft_aegis_plate', output: 'aegis_plate', qty: 1, shards: 160, ingredients: { apex_core: 1, reactor_cell: 2, moss: 10 } },
   { id: 'craft_apex_helm', output: 'apex_halo_helm', qty: 1, shards: 140, ingredients: { apex_core: 1, quartz: 8, chitin: 4 } },
+  { id: 'craft_apex_gauntlets', output: 'apex_claw_gauntlets', qty: 1, shards: 145, ingredients: { apex_core: 1, reactor_cell: 1, chitin: 6 } },
+  { id: 'craft_apex_boots', output: 'apex_thruster_boots', qty: 1, shards: 145, ingredients: { apex_core: 1, reactor_cell: 1, moss: 8 } },
+  { id: 'craft_singularity_relic', output: 'singularity_halo_relic', qty: 1, shards: 165, ingredients: { apex_core: 1, reactor_cell: 2, quartz: 8 } },
 ];
 
 export const SHOP_STOCK = [
   'bio_suture',
   'chelation_tonic',
   'mutagen_vial',
+  'rad_steak',
+  'cherenkov_elixir',
+  'leadskin_stim',
+  'turbo_amp',
   'scrap_alloy',
   'carbon_rebreather',
   'moss_vest',
   'quartz_blade',
+  'moss_grips',
+  'strider_treads',
+  'geiger_charm',
 ];
 
 export const QUESTS = [
@@ -701,7 +984,7 @@ export const GEAR_SETS = [
     id: 'set_moss',
     name: 'Moss-Weave Runner Set',
     color: '#6ef29b',
-    pieces: ['quartz_blade', 'moss_vest', 'carbon_rebreather'],
+    pieces: ['quartz_blade', 'moss_vest', 'carbon_rebreather', 'moss_grips', 'strider_treads', 'geiger_charm'],
     bonus2: '+12% Move Speed & +15% Rad Resistance',
     bonus3: '+20% ATK & +10% Crit Chance',
   },
@@ -709,7 +992,7 @@ export const GEAR_SETS = [
     id: 'set_reactor',
     name: 'Meltdown Containment Set',
     color: '#d4ff3d',
-    pieces: ['meltdown_reaver', 'reactor_hazmat', 'cherenkov_mask'],
+    pieces: ['meltdown_reaver', 'reactor_hazmat', 'cherenkov_mask', 'reactor_grips', 'containment_boots', 'meltdown_core_ring'],
     bonus2: '+18% Ability Damage & +15% Rad Resistance',
     bonus3: '+120 Max HP & -12% Ability Cooldowns',
   },
@@ -717,7 +1000,7 @@ export const GEAR_SETS = [
     id: 'set_apex',
     name: 'Apex Sovereign Set',
     color: '#ffb84d',
-    pieces: ['behemoth_greatsword', 'aegis_plate', 'apex_halo_helm'],
+    pieces: ['behemoth_greatsword', 'aegis_plate', 'apex_halo_helm', 'apex_claw_gauntlets', 'apex_thruster_boots', 'singularity_halo_relic'],
     bonus2: '+25% All Damage & +8% Lifesteal',
     bonus3: '+220 Max HP, +18% Crit & +30% Skill Power',
   },
@@ -799,4 +1082,56 @@ export const SUIT_PRESETS = [
   { id: 'crimson', name: 'Vanguard Rust', coat: 0x6b2f2c, visor: 0xff7a5c },
   { id: 'void', name: 'Caldera Violet', coat: 0x4b3161, visor: 0xdf87ff },
 ];
+
+export const EQUIP_SLOTS = ['weapon', 'armor', 'respirator', 'gloves', 'boots', 'relic'];
+
+export const ATTRIBUTES = [
+  { id: 'str', name: 'STR', fullName: 'Strength', color: '#ff8a66', summary: '+3 ATK, +1.5% Crit DMG per pt' },
+  { id: 'agi', name: 'AGI', fullName: 'Agility', color: '#68fff0', summary: '+1.5% Crit, +2% Speed, +1% CDR per pt' },
+  { id: 'vit', name: 'VIT', fullName: 'Vitality', color: '#77f29d', summary: '+18 Max HP, +1.5 DEF, +1% RadRes per pt' },
+  { id: 'tech', name: 'TECH', fullName: 'Isotope Tech', color: '#d4ff3d', summary: '+4% Skill Power, +4% Drone, +1.5% CDR per pt' },
+  { id: 'luck', name: 'LUCK', fullName: 'Scavenger Luck', color: '#ffe066', summary: '+1% Crit, +5% Loot & Shard Drops per pt' },
+];
+
+export const ENEMY_BESTIARY_META = [
+  { kind: 'spore_hound', name: 'Spore Hound', level: 1, zone: 'Fallout Outskirts', role: 'Pack Rusher', weakness: 'Wide Greatsword cleave & Rad-Nova', drops: 'Rad Gland, Uncommon Gear' },
+  { kind: 'scavenger', name: 'Ash Scavenger', level: 2, zone: 'Sunken Highway Ruins', role: 'Raider Bruiser', weakness: 'Perfect-Dodge Counter Crit', drops: 'Chitin Plate, Alloy Scrap, Rare Gear' },
+  { kind: 'stalker', name: 'Fissile Stalker', level: 3, zone: 'Crater & Ruins', role: 'Fast Flanker', weakness: 'Bio-Shield & Twin Blades', drops: 'Rad Gland, Chitin, Rare Gear & Gems' },
+  { kind: 'rad_spitter', name: 'Rad-Spitter', level: 4, zone: 'Toxic Mire & Crater', role: 'Acid Artillery', weakness: 'Arc Railgun & Pulse Rifle bursts', drops: 'Fissile Quartz, Rad Gland, Rare/Epic Gear' },
+  { kind: 'charger', name: 'Ash Charger', level: 5, zone: 'Ash Wastes South', role: 'Armored Bull', weakness: 'Dodge red ground telegraph -> Counter', drops: 'Chitin Plate, Alloy Scrap, Epic Gear' },
+  { kind: 'meltdown_brute', name: 'Meltdown Brute', level: 7, zone: 'Meltdown Reactor', role: 'Heavy Juggernaut', weakness: 'Overcharged Abilities & Chain Lightning', drops: 'Reactor Cell, Epic Gear & Gems' },
+  { kind: 'crater_matriarch', name: 'Crater Matriarch', level: 4, zone: 'Isotope Crater', role: 'Regional World Boss', isBoss: true, weakness: 'Dodge Slam telegraph, burst with Rad-Overcharge', drops: 'Guaranteed Isotope Gem, Rare/Epic Gear, Chitin' },
+  { kind: 'mire_leviathan', name: 'Mire Leviathan', level: 6, zone: 'Toxic Mire', role: 'Regional World Boss', isBoss: true, weakness: 'Keep Chelation Tonic ready, flank during slam', drops: 'Guaranteed Isotope Gem, Epic Gear, Reactor Cell' },
+  { kind: 'reactor_warden', name: 'Reactor Warden Mech', level: 8, zone: 'Meltdown Reactor', role: 'Regional World Boss', isBoss: true, weakness: 'Use Rad-Steak + Cherenkov Elixir buffs before engaging', drops: 'Guaranteed Epic/Legendary Gem & Gear, Reactor Cells' },
+  { kind: 'apex_behemoth', name: 'Apex Chitin Behemoth', level: 10, zone: 'Crystalline Caldera', role: 'Endgame Basin Titan', isBoss: true, weakness: 'Masterwork +5 Gear, 3pc Set Bonus & Perfect Dodges', drops: 'Apex Core, Guaranteed Legendary Gear & Mythic Gem!' },
+];
+
+export function getItemIconSvg(def, size = 24) {
+  const color = RARITY_COLORS[def?.rarity] || def?.color || '#b8d6c2';
+  const kind = def?.slot || def?.type || 'material';
+  let body = '';
+  if (kind === 'weapon') {
+    body = `<path d="M18 3l3 3-9.5 9.5-2.5 1.5-2 2-2-2 2-2 1.5-2.5L18 3z" fill="${color}" fill-opacity="0.28" stroke="${color}" stroke-width="1.8" stroke-linejoin="round"/><path d="M11 13l-4 4M5 15l4 4" stroke="${color}" stroke-width="1.8" stroke-linecap="round"/>`;
+  } else if (kind === 'armor') {
+    body = `<path d="M6 4l4 2h4l4-2 2 5-3 2v9H7v-9L4 9l2-5z" fill="${color}" fill-opacity="0.24" stroke="${color}" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 8v8M9 11h6" stroke="${color}" stroke-width="1.4" stroke-linecap="round"/>`;
+  } else if (kind === 'respirator') {
+    body = `<path d="M6 10a6 6 0 0112 0v4a6 6 0 01-12 0v-4z" fill="${color}" fill-opacity="0.24" stroke="${color}" stroke-width="1.7"/><rect x="8.2" y="9" width="7.6" height="3.2" rx="1.4" fill="${color}"/><circle cx="9" cy="15.5" r="1.4" stroke="${color}" stroke-width="1.3"/><circle cx="15" cy="15.5" r="1.4" stroke="${color}" stroke-width="1.3"/>`;
+  } else if (kind === 'gloves') {
+    body = `<path d="M7 12V6a1.5 1.5 0 013 0v4m0-5a1.5 1.5 0 013 0v5m0-4a1.5 1.5 0 013 0v5m0-3a1.5 1.5 0 013 0v6a5 5 0 01-5 5h-3a4 4 0 01-4-4v-3z" fill="${color}" fill-opacity="0.24" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+  } else if (kind === 'boots') {
+    body = `<path d="M8 4h5v8l4.5 2.2a2 2 0 011.5 2V19H6v-3l2-2V4z" fill="${color}" fill-opacity="0.24" stroke="${color}" stroke-width="1.7" stroke-linejoin="round"/><path d="M6 17h13" stroke="${color}" stroke-width="1.4"/>`;
+  } else if (kind === 'relic') {
+    body = `<circle cx="12" cy="13.5" r="6" fill="none" stroke="${color}" stroke-width="2"/><polygon points="12,3 15,7.5 12,10 9,7.5" fill="${color}" stroke="${color}" stroke-width="1.2"/>`;
+  } else if (kind === 'gem') {
+    body = `<polygon points="12,2 20,9 16,21 8,21 4,9" fill="${color}" fill-opacity="0.32" stroke="${color}" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 9h16M12 2l-3 7 3 12 3-12-3-7z" stroke="${color}" stroke-width="1.2" opacity="0.8"/>`;
+  } else if (kind === 'buff') {
+    body = `<path d="M9 3h6v3l4 8a4 4 0 01-3.5 6h-7A4 4 0 015 14l4-8V3z" fill="${color}" fill-opacity="0.28" stroke="${color}" stroke-width="1.7" stroke-linejoin="round"/><path d="M8 14h8" stroke="${color}" stroke-width="1.6"/>`;
+  } else if (kind === 'consumable') {
+    body = `<rect x="6" y="5" width="12" height="15" rx="3" fill="${color}" fill-opacity="0.24" stroke="${color}" stroke-width="1.7"/><path d="M12 9v7M8.5 12.5h7" stroke="${color}" stroke-width="2" stroke-linecap="round"/>`;
+  } else {
+    body = `<polygon points="12,3 20,7.5 20,16.5 12,21 4,16.5 4,7.5" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.6" fill="${color}"/>`;
+  }
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">${body}</svg>`;
+}
+
 

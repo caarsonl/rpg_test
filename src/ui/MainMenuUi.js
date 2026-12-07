@@ -125,26 +125,8 @@ export class MainMenuUi {
     this.player.position.set(0, this.terrain.getHeight(0, 10), 10);
     this.player.facingYaw = Math.PI;
 
-    // Reset inventory to fresh starter loadout + starter Lead-Core Onyx gem
-    this.inventory.shards = 65;
-    this.inventory.bag = {
-      bio_suture: 3,
-      chelation_tonic: 2,
-      scrap_alloy: 3,
-      scrap_cleaver: 1,
-      drifter_coat: 1,
-      cloth_filter: 1,
-    };
-    this.inventory.equipped = {
-      weapon: 'scrap_cleaver',
-      armor: 'drifter_coat',
-      respirator: 'cloth_filter',
-    };
-    this.inventory.baseEnhancements = {};
-    this.inventory.gearInstances = {};
-    this.inventory.gems = { gem_onyx: 1 };
-    this.inventory.socketedGems = { weapon: null, armor: null, respirator: null };
-    this.inventory.refreshBlackMarket(true);
+    // Reset inventory to fresh 6-slot starter loadout + starter Lead-Core Onyx gem + Rad-Steak
+    this.inventory.resetToStarter();
 
     // Apply character creator choices
     this.progression.characterName = cleanName;
@@ -162,6 +144,7 @@ export class MainMenuUi {
     this.progression.droneMode = 'laser';
     this.progression.reputation = 0;
     this.progression.resetTalents();
+    this.progression.resetAttributes();
     this.progression.discoveredWaypoints = new Set(['wp_sanctuary']);
 
     // Reset story quests cleanly

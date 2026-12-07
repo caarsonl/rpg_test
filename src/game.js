@@ -1,28 +1,29 @@
 import * as THREE from 'three';
-import { WAYPOINTS } from './data/GameData.js';
+import { WAYPOINTS } from './data/GameData.js?v=5.0';
 import { SkyBackdrop } from './world/SkyBackdrop.js';
 import { Terrain } from './world/Terrain.js?v=4.1';
 import { InteractiveProps } from './world/InteractiveProps.js?v=4.1';
-import { Player } from './entities/Player.js?v=4.1';
+import { LootDropManager } from './world/LootDropManager.js?v=5.0';
+import { Player } from './entities/Player.js?v=5.0';
 import { CompanionDrone } from './entities/CompanionDrone.js';
-import { EnemyManager } from './entities/EnemyManager.js?v=4.1';
+import { EnemyManager } from './entities/EnemyManager.js?v=5.0';
 import { NpcManager } from './entities/NpcManager.js';
 import { AiRunnerManager } from './entities/AiRunnerManager.js';
-import { InventorySystem } from './systems/InventorySystem.js';
-import { ProgressionSystem } from './systems/ProgressionSystem.js';
+import { InventorySystem } from './systems/InventorySystem.js?v=5.0';
+import { ProgressionSystem } from './systems/ProgressionSystem.js?v=5.0';
 import { QuestSystem } from './systems/QuestSystem.js';
 import { HarvestSystem } from './systems/HarvestSystem.js';
 import { WorldEventSystem } from './systems/WorldEventSystem.js';
 import { DungeonSystem } from './systems/DungeonSystem.js';
-import { SaveSystem } from './systems/SaveSystem.js';
+import { SaveSystem } from './systems/SaveSystem.js?v=5.0';
 import { SoundSynth } from './systems/SoundSynth.js';
-import { Hud } from './ui/Hud.js?v=4.2';
-import { Minimap } from './ui/Minimap.js';
-import { ModalUi } from './ui/ModalUi.js';
+import { Hud } from './ui/Hud.js?v=5.0';
+import { Minimap } from './ui/Minimap.js?v=5.0';
+import { ModalUi } from './ui/ModalUi.js?v=5.0';
 import { WorldMapUi } from './ui/WorldMapUi.js';
 import { ActivityFeedUi } from './ui/ActivityFeedUi.js';
-import { MainMenuUi } from './ui/MainMenuUi.js';
-import { MobileControls } from './ui/MobileControls.js?v=4.1';
+import { MainMenuUi } from './ui/MainMenuUi.js?v=5.0';
+import { MobileControls } from './ui/MobileControls.js?v=5.0';
 import { setTextureAnisotropy } from './graphics/PbrTextures.js';
 import { PostProcessor } from './graphics/PostProcessor.js';
 import { VfxSystem } from './graphics/VfxSystem.js?v=4.1';
@@ -108,8 +109,10 @@ player.interactiveProps = interactiveProps;
 const companionDrone = new CompanionDrone(scene, terrain, sound, vfx);
 const harvestSystem = new HarvestSystem(scene, terrain, sound, hud, inventory, quests, vfx);
 const npcManager = new NpcManager(scene, terrain);
+const lootDropManager = new LootDropManager(scene, terrain, inventory, sound, hud, vfx, activityFeed);
 const enemyManager = new EnemyManager(scene, terrain, sound, hud, player, harvestSystem, quests, vfx, progression, interactiveProps);
 enemyManager.activityFeed = activityFeed;
+enemyManager.lootDropManager = lootDropManager;
 
 const aiRunnerManager = new AiRunnerManager(scene, terrain, vfx, activityFeed);
 const worldEvents = new WorldEventSystem(scene, terrain, enemyManager, interactiveProps, progression, sound, hud, skyBackdrop);
@@ -216,13 +219,18 @@ progression.onChange(() => terrain.syncWaypoints(progression.discoveredWaypoints
 const mainMenuUi = new MainMenuUi(player, inventory, quests, progression, saveSystem, sound, hud, modalUi, activityFeed, terrain);
 modalUi.mainMenuUi = mainMenuUi;
 
-activityFeed.push('WORLD', 'Isotope Basin v4.0 Online — 6 AI Runners active in sector.', '#9eff78');
-activityFeed.push('RAD', 'Tip: Dodge right before an enemy strikes for Bullet-Time + 2.2× Counter Crit!', '#b8ff3d');
+activityFeed.push('WORLD', 'Isotope Basin v5.0 Online — 6-Slot RPG Paper-Doll, Stash Bank & 3D Loot Beams active!', '#9eff78');
+activityFeed.push('RAD', 'Tip: Tap INV (I) to spend Stat Points, compare gear & drink 90s Buff Stims!', '#b8ff3d');
 
 function interactNearest() {
   if (player.isDead || modalUi.isOpen || worldMapUi.isOpen || mainMenuUi.isOpen) return false;
   if (npcManager.nearestNpc) {
     modalUi.openNpc(npcManager.nearestNpc);
+    return true;
+  }
+  if (lootDropManager.nearestDrop) {
+    lootDropManager.tryPickupNearest(player);
+    saveSystem.save();
     return true;
   }
   if (interactiveProps.nearestChest) {
@@ -423,18 +431,21 @@ function animate() {
   }
 
   const nearestNpc = npcManager.update(dt, elapsed, player.position);
+  const nearestLoot = lootDropManager.update(dt, elapsed, player);
   const nearestChest = interactiveProps.nearestChest;
   const nearestRift = !dungeonSystem.isInRift ? terrain.getNearestRiftPortal?.(player.position) : null;
-  const hasPromptOverride = Boolean(nearestNpc || nearestChest || nearestRift);
+  const hasPromptOverride = Boolean(nearestNpc || nearestLoot || nearestChest || nearestRift);
   if (nearestNpc && !modalUi.isOpen && !worldMapUi.isOpen && !player.isDead) {
     hud.updateInteractPrompt({ type: 'npc', label: nearestNpc.name }, 0);
+  } else if (nearestLoot && !modalUi.isOpen && !worldMapUi.isOpen && !player.isDead) {
+    hud.updateInteractPrompt({ type: 'loot', label: nearestLoot.label }, 0);
   } else if (nearestChest && !modalUi.isOpen && !worldMapUi.isOpen && !player.isDead) {
     hud.updateInteractPrompt({ type: 'chest', label: `Tier ${nearestChest.tier} Supply Cache` }, 0);
   } else if (nearestRift && !modalUi.isOpen && !worldMapUi.isOpen && !player.isDead) {
     hud.updateInteractPrompt({ type: 'rift', label: nearestRift.name || nearestRift.rift?.name || 'Raid Rift' }, 0);
   }
   harvestSystem.update(dt, elapsed, player, hasPromptOverride);
-  mobileControls.update(player, harvestSystem, nearestNpc || nearestChest || nearestRift);
+  mobileControls.update(player, harvestSystem, nearestNpc || nearestLoot || nearestChest || nearestRift);
 
   const zone = terrain.getZoneAt(player.position);
   if (zone.id !== lastZoneId && !dungeonSystem.isInRift) {
@@ -475,6 +486,7 @@ function animate() {
     activeEvent: worldEvents.getActiveEventSummary(player.position),
     stormActive: worldEvents.stormActive,
     aiRunners: aiRunnerManager.runners,
+    lootDrops: lootDropManager.drops,
   });
 
   if (worldMapUi.isOpen) {

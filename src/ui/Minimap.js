@@ -98,6 +98,16 @@ export class Minimap {
       ctx.fillRect(cp.x - 2, cp.y - 2, 4, 4);
     }
 
+    // 3D Ground Loot Drops (rarity colored beacons)
+    for (const d of opts.lootDrops || []) {
+      const dp = toMap(d.position.x, d.position.z);
+      if (Math.hypot(dp.x - cx, dp.y - cy) > radius + 4) continue;
+      ctx.fillStyle = d.colorHex || '#ffb84d';
+      ctx.beginPath();
+      ctx.arc(dp.x, dp.y, d.rarity === 'legendary' || d.rarity === 'epic' ? 3.3 : 2.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // Harvest nodes
     for (const n of nodes) {
       if (n.depleted) continue;

@@ -1,3 +1,4 @@
+const SAVE_KEY_V5 = 'ashline_rpg_save_v5';
 const SAVE_KEY_V4 = 'ashline_rpg_save_v4';
 const SAVE_KEY_V3 = 'ashline_rpg_save_v3';
 const SAVE_KEY_V2 = 'ashline_rpg_save_v2';
@@ -15,6 +16,7 @@ export class SaveSystem {
   hasSavedGame() {
     try {
       return Boolean(
+        localStorage.getItem(SAVE_KEY_V5) ||
         localStorage.getItem(SAVE_KEY_V4) ||
         localStorage.getItem(SAVE_KEY_V3) ||
         localStorage.getItem(SAVE_KEY_V2),
@@ -26,7 +28,11 @@ export class SaveSystem {
 
   peekSummary() {
     try {
-      const raw = localStorage.getItem(SAVE_KEY_V4) || localStorage.getItem(SAVE_KEY_V3) || localStorage.getItem(SAVE_KEY_V2);
+      const raw =
+        localStorage.getItem(SAVE_KEY_V5) ||
+        localStorage.getItem(SAVE_KEY_V4) ||
+        localStorage.getItem(SAVE_KEY_V3) ||
+        localStorage.getItem(SAVE_KEY_V2);
       if (!raw) return null;
       const d = JSON.parse(raw);
       return {
@@ -43,7 +49,7 @@ export class SaveSystem {
 
   buildPayload() {
     return {
-      version: 4,
+      version: 5,
       savedAt: Date.now(),
       player: this.player.serialize(),
       inventory: this.inventory.serialize(),
@@ -55,7 +61,7 @@ export class SaveSystem {
   save() {
     try {
       const payload = this.buildPayload();
-      localStorage.setItem(SAVE_KEY_V4, JSON.stringify(payload));
+      localStorage.setItem(SAVE_KEY_V5, JSON.stringify(payload));
       this.lastSavedAt = payload.savedAt;
       return true;
     } catch {
@@ -65,11 +71,14 @@ export class SaveSystem {
 
   load() {
     try {
-      const rawV4 = localStorage.getItem(SAVE_KEY_V4);
-      if (rawV4) {
-        return this.applyPayload(JSON.parse(rawV4), false);
+      const rawV5 = localStorage.getItem(SAVE_KEY_V5);
+      if (rawV5) {
+        return this.applyPayload(JSON.parse(rawV5), false);
       }
-      const rawLegacy = localStorage.getItem(SAVE_KEY_V3) || localStorage.getItem(SAVE_KEY_V2);
+      const rawLegacy =
+        localStorage.getItem(SAVE_KEY_V4) ||
+        localStorage.getItem(SAVE_KEY_V3) ||
+        localStorage.getItem(SAVE_KEY_V2);
       if (rawLegacy) {
         const data = JSON.parse(rawLegacy);
         const ok = this.applyPayload(data, Boolean(data?.version && data.version < 3));
@@ -123,6 +132,7 @@ export class SaveSystem {
 
   clearSave() {
     try {
+      localStorage.removeItem(SAVE_KEY_V5);
       localStorage.removeItem(SAVE_KEY_V4);
       localStorage.removeItem(SAVE_KEY_V3);
       localStorage.removeItem(SAVE_KEY_V2);

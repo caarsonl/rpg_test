@@ -208,7 +208,8 @@ export class Player {
     const talentMods = this.progression ? this.progression.getTalentMods() : null;
     const rankIndex = this.progression ? this.progression.getFactionRank().current.rank : 1;
     const weaponStyleDef = this.progression ? this.progression.getWeaponStyleDef() : null;
-    return this.inventory.getStats(this.level, classMods, talentMods, rankIndex, weaponStyleDef);
+    const attrMods = this.progression ? this.progression.getAttributeMods() : null;
+    return this.inventory.getStats(this.level, classMods, talentMods, rankIndex, weaponStyleDef, attrMods);
   }
 
   get isInvulnerable() {
@@ -305,7 +306,7 @@ export class Player {
       this.sound.playLevelUp();
       this.hud.showZoneBanner(
         `LEVEL UP — LV. ${this.level}`,
-        '+1 Talent Point Unlocked! Press K or open SKILLS tab',
+        '+3 Stat Points (INV) & +1 Talent Point (SKILLS) Unlocked!',
         '#ffe475',
       );
     }
@@ -508,6 +509,16 @@ export class Player {
       return false;
     }
     this.sound.playHeal();
+    if (res.isBuff) {
+      const col = new THREE.Color(res.def.buffColor || '#ffe066').getHex();
+      this.vfx?.spawnHealBurst(this.position, col, 22);
+      this.hud.spawnFloatingText(
+        this.position.clone().add(new THREE.Vector3(0, 2.4, 0)),
+        `${res.def.buffIcon || '⚡'} ${res.def.buffName}`,
+        res.def.buffColor || '#ffe066',
+      );
+      return true;
+    }
     const vfxColor = res.def.radDelta < 0 ? 0x68fff0 : res.def.radDelta > 0 ? 0xa8ff57 : 0x7effaa;
     this.vfx?.spawnHealBurst(this.position, vfxColor, 18);
     const msg = res.def.radDelta < 0
@@ -870,6 +881,7 @@ export class Player {
 
   update(dt, enemies = []) {
     this._lastEnemies = enemies;
+    this.inventory.updateBuffs(dt);
 
     // Perfect-dodge bullet-time timer ticks in real time so player stays responsive
     if (this.slowMoTimer > 0) {

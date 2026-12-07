@@ -82,6 +82,8 @@ export class Hud {
     this.slotTonicQty = document.getElementById('slot-tonic-qty');
     this.slotMountEl = document.getElementById('slot-mount');
     this.talentDot = document.getElementById('talent-dot');
+    this.attrDot = document.getElementById('attr-dot');
+    this.buffsRow = document.getElementById('buffs-row');
 
     this.floatingTexts = [];
     this.npcLabelEls = new Map();
@@ -184,11 +186,37 @@ export class Hud {
     this.xpFill.style.width = `${xpPct}%`;
     this.xpText.textContent = `LV.${player.level} · XP ${player.xp} / ${player.xpToNext}`;
 
-    // Talent point indicator badge
+    // Talent & Attribute point indicator badges
     if (this.talentDot && progression) {
       const avail = progression.getAvailableTalentPoints();
       this.talentDot.style.display = avail > 0 ? 'inline-block' : 'none';
       this.talentDot.textContent = String(avail);
+    }
+    if (this.attrDot && progression) {
+      const availAttr = progression.getAvailableAttrPoints?.() || 0;
+      this.attrDot.style.display = availAttr > 0 ? 'inline-block' : 'none';
+      this.attrDot.textContent = String(availAttr);
+    }
+
+    // Active Timed Buffs countdown pills
+    if (this.buffsRow && inventory?.getActiveBuffList) {
+      const buffs = inventory.getActiveBuffList();
+      const keyStr = buffs.map((b) => `${b.id}:${Math.ceil(b.remaining)}`).join('|');
+      if (this._lastBuffKey !== keyStr) {
+        this._lastBuffKey = keyStr;
+        if (buffs.length === 0) {
+          this.buffsRow.style.display = 'none';
+          this.buffsRow.innerHTML = '';
+        } else {
+          this.buffsRow.style.display = 'flex';
+          this.buffsRow.innerHTML = buffs
+            .map(
+              (b) =>
+                `<div class="buff-pill" style="border-color:${b.color};color:${b.color}">${b.icon} ${b.name.split('(')[1]?.replace(')', '') || b.name} <span>${Math.ceil(b.remaining)}s</span></div>`,
+            )
+            .join('');
+        }
+      }
     }
 
     // Day/Night + Acid Rain Time Pill
@@ -316,6 +344,9 @@ export class Hud {
       this.harvestTrack.style.display = 'none';
     } else if (target.type === 'rift') {
       this.interactLabel.textContent = `[E] Enter ${target.label}`;
+      this.harvestTrack.style.display = 'none';
+    } else if (target.type === 'loot') {
+      this.interactLabel.textContent = `[E] Pick up ${target.label}`;
       this.harvestTrack.style.display = 'none';
     } else {
       this.interactLabel.textContent = `[E] Hold to Harvest ${target.label}`;
