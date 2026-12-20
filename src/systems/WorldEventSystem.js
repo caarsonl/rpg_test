@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 const EVENT_SPOTS = [
   { name: 'Fallout Outskirts Supply Drop', type: 'supply_drop', x: 74, z: 36, tier: 2, kinds: ['spore_hound', 'scavenger', 'spore_hound'] },
-  { name: 'Highway Ambush Convoy', type: 'supply_drop', x: -86, z: 42, tier: 3, kinds: ['scavenger', 'stalker', 'scavenger'] },
+  { name: 'Highway Ambush Convoy', type: 'supply_drop', x: -82, z: 36, tier: 3, kinds: ['scavenger', 'stalker', 'scavenger'] },
   { name: 'Ash Array Signal Flare', type: 'reactor_surge', x: 24, z: 136, tier: 4, kinds: ['stalker', 'charger', 'rad_spitter'] },
   { name: 'Crater Isotope Surge', type: 'reactor_surge', x: 100, z: -56, tier: 5, kinds: ['stalker', 'rad_spitter', 'charger'] },
   { name: 'Toxic Mire Swarm', type: 'bounty_hunt', x: -96, z: -80, tier: 6, kinds: ['rad_spitter', 'charger', 'meltdown_brute'] },
@@ -82,9 +82,9 @@ export class WorldEventSystem {
     const spawnedIds = [];
     pick.kinds.forEach((kind, idx) => {
       const a = (idx / pick.kinds.length) * Math.PI * 2;
-      const ex = pick.x + Math.cos(a) * 5.5;
-      const ez = pick.z + Math.sin(a) * 5.5;
-      const enemy = this.enemyManager.spawnEventEnemy(kind, ex, ez, false);
+      const safePos = new THREE.Vector3(pick.x + Math.cos(a) * 5.5, 0, pick.z + Math.sin(a) * 5.5);
+      this.terrain.resolveObstacles(safePos, 1.4);
+      const enemy = this.enemyManager.spawnEventEnemy(kind, safePos.x, safePos.z, false);
       if (enemy) spawnedIds.push(enemy.id);
     });
 

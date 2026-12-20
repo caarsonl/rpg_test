@@ -78,6 +78,7 @@ export class NpcManager {
       meshParts.root.position.set(spec.x, y, spec.z);
       meshParts.root.rotation.y = spec.yaw;
       scene.add(meshParts.root);
+      terrain._addCircleObstacle?.(spec.x, spec.z, 0.55);
       return {
         ...spec,
         position: new THREE.Vector3(spec.x, y, spec.z),
@@ -93,7 +94,7 @@ export class NpcManager {
 
     for (let i = 0; i < this.npcs.length; i++) {
       const npc = this.npcs[i];
-      const d = npc.position.distanceTo(playerPos);
+      const d = Math.hypot(npc.position.x - playerPos.x, npc.position.z - playerPos.z);
       if (d > 90) continue;
 
       npc.meshParts.rig.position.y = Math.sin(elapsed * 2.2 + i) * 0.04;

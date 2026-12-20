@@ -1597,7 +1597,7 @@ export class ModalUi {
         this.titleEl.textContent = 'MONSTER BESTIARY, TITLES & MED BAY';
         this.subtitleEl.textContent = 'Track slain mutants & World Bosses, inspect drop tables, equip Titles, and heal for free.';
       } else {
-        this.titleEl.textContent = 'ASHLINE FIELD TERMINAL v5.2';
+        this.titleEl.textContent = 'ASHLINE FIELD TERMINAL v5.3';
         this.subtitleEl.textContent = '6-Slot Gear, Stat Points, Buff Stims, Raid Rifts, Gems, Stash Bank, Garage & Settings.';
       }
 

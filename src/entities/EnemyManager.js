@@ -210,6 +210,9 @@ class WorldEnemy {
       ? ELITE_MODS[Math.floor(Math.random() * ELITE_MODS.length)]
       : null;
 
+    const eliteScale = this.eliteMod ? 1.16 : 1.0;
+    this.radius = this.cfg.radius * eliteScale;
+
     this.name = this.eliteMod ? `[${this.eliteMod.label}] ${this.cfg.name}` : this.cfg.name;
     this.level = this.cfg.level;
 
@@ -220,10 +223,10 @@ class WorldEnemy {
     this.onDeath = onDeath;
     this.vfx = vfx;
 
-    this.home = new THREE.Vector3(homeX, 0, homeZ);
+    this.home = new THREE.Vector3(homeX, terrain.getHeight(homeX, homeZ), homeZ);
     this.meshParts = createEnemyMesh(this.cfg.meshKind || kind);
     this.mesh = this.meshParts.root;
-    const sc = (this.cfg.scaleMult || 1.0) * (this.eliteMod ? 1.16 : 1.0);
+    const sc = (this.cfg.scaleMult || 1.0) * eliteScale;
     if (sc !== 1.0) this.mesh.scale.setScalar(sc);
 
     if (this.cfg.tintHex) {
@@ -244,40 +247,44 @@ class WorldEnemy {
       this.meshParts.body.add(nod);
     }
 
-    // Elite glowing ground aura ring
+    // Elite glowing ground aura ring (compensated for parent mesh scale so it is not double-scaled)
     if (this.eliteMod) {
       const aura = new THREE.Mesh(
-        new THREE.RingGeometry(this.radius * 0.95, this.radius * 1.18, 20),
+        new THREE.RingGeometry((this.radius * 0.95) / sc, (this.radius * 1.18) / sc, 20),
         new THREE.MeshBasicMaterial({ color: this.eliteMod.color, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false }),
       );
       aura.rotation.x = -Math.PI / 2;
-      aura.position.y = 0.12;
+      aura.position.y = 0.12 / sc;
       this.mesh.add(aura);
     }
 
     this.scene.add(this.mesh);
 
-    // Telegraphed Red Danger Ring during enemy attack WINDUP (visual cue for Perfect Dodge!)
-    this.warnRing = new THREE.Mesh(
-      new THREE.RingGeometry(this.radius * 0.5, this.radius + 1.45, 24),
-      new THREE.MeshBasicMaterial({
-        color: 0xff4438,
-        transparent: true,
-        opacity: 0,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
-    this.warnRing.rotation.x = -Math.PI / 2;
-    this.scene.add(this.warnRing);
+    // Telegraphed Red Danger Ring during melee enemy attack WINDUP (matches actual lunge reach)
+    this.warnRing = null;
+    if (!this.isRanged) {
+      const warnOuter = this.radius + (this.isBoss ? 4.4 : 4.1);
+      this.warnRing = new THREE.Mesh(
+        new THREE.RingGeometry(Math.max(0.45, this.radius * 0.65), warnOuter, 28),
+        new THREE.MeshBasicMaterial({
+          color: 0xff4438,
+          transparent: true,
+          opacity: 0,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      this.warnRing.rotation.x = -Math.PI / 2;
+      this.scene.add(this.warnRing);
+    }
 
-    // Boss AoE seismic slam telegraph ring
+    // Boss AoE seismic slam telegraph ring (exact 8.6 damage radius at scale 1.0)
     this.slamRing = null;
     if (this.isBoss) {
       const slamColor = kind === 'apex_behemoth' ? 0xd05cff : 0xa6ff3d;
       this.slamRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.6, 8.8, 44),
+        new THREE.RingGeometry(0.6, 8.6, 44),
         new THREE.MeshBasicMaterial({
           color: slamColor,
           transparent: true,
@@ -358,9 +365,39 @@ class WorldEnemy {
   }
 
   _pickPatrolTarget() {
-    const a = Math.random() * Math.PI * 2;
-    const r = 4 + Math.random() * (this.isBoss ? 10 : 8);
-    this.patrolTarget = new THREE.Vector3(this.home.x + Math.cos(a) * r, 0, this.home.z + Math.sin(a) * r);
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 4 + Math.random() * (this.isBoss ? 10 : 8);
+      const tx = this.home.x + Math.cos(a) * r;
+      const tz = this.home.z + Math.sin(a) * r;
+      if (this.terrain.isPointBlocked(tx, tz, this.radius + 0.35)) continue;
+      if (!this.isRiftEnemy && this.terrain.isInSafeZone({ x: tx, z: tz })) continue;
+      this.patrolTarget = new THREE.Vector3(tx, this.terrain.getHeight(tx, tz), tz);
+      return;
+    }
+    this.patrolTarget = this.home.clone();
+  }
+
+  _clampOutsideSafeZones() {
+    if (this.isRiftEnemy) return false;
+    let pushed = false;
+    for (const sz of this.terrain.safeZones || []) {
+      let dx = this.position.x - sz.x;
+      let dz = this.position.z - sz.z;
+      let d = Math.hypot(dx, dz);
+      const minD = sz.radius + this.radius + 0.35;
+      if (d < minD) {
+        if (d <= 0.001) {
+          dx = 1;
+          dz = 0;
+          d = 1;
+        }
+        this.position.x = sz.x + (dx / d) * minD;
+        this.position.z = sz.z + (dz / d) * minD;
+        pushed = true;
+      }
+    }
+    return pushed;
   }
 
   takeDamage(amount, sourcePos, knockback = 1.0, isCrit = false) {
@@ -376,9 +413,21 @@ class WorldEnemy {
     );
 
     const kbScale = this.isBoss ? 0.16 : 0.9;
-    if (sourcePos) {
-      const push = this.position.clone().sub(sourcePos).setY(0).normalize();
-      this.position.addScaledVector(push, knockback * kbScale);
+    const kbDist = knockback * kbScale;
+    if (sourcePos && kbDist > 0.001) {
+      const push = this.position.clone().sub(sourcePos).setY(0);
+      if (push.lengthSq() > 0.0001) {
+        push.normalize();
+        const steps = Math.max(1, Math.ceil(kbDist / 0.45));
+        const stepLen = kbDist / steps;
+        for (let s = 0; s < steps; s++) {
+          this.position.addScaledVector(push, stepLen);
+          this._clampOutsideSafeZones();
+          this.terrain.resolveObstacles(this.position, this.radius);
+        }
+        this.position.y = this.terrain.getHeight(this.position.x, this.position.z);
+        this.mesh.position.copy(this.position);
+      }
     }
 
     if (this.state === 'PATROL') this.state = 'CHASE';
@@ -389,6 +438,7 @@ class WorldEnemy {
       this.respawnTimer = this.cfg.respawnSec;
       this.mesh.visible = false;
       if (this.slamRing) this.slamRing.material.opacity = 0;
+      if (this.warnRing) this.warnRing.material.opacity = 0;
       this.sound.playEnemyDeath(this.isBoss);
       this.vfx?.spawnDeathBurst(this.position, this.isBoss);
       this.onDeath(this);
@@ -400,7 +450,7 @@ class WorldEnemy {
       if (this.isEvent) return; // Event enemies do not respawn
       this.respawnTimer -= dt;
       if (this.respawnTimer <= 0) {
-        if (this.home.distanceTo(player.position) > 16) this.reset();
+        if (Math.hypot(this.home.x - player.position.x, this.home.z - player.position.z) > 16) this.reset();
         else this.respawnTimer = 4;
       }
       return;
@@ -419,7 +469,7 @@ class WorldEnemy {
     if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
 
     const playerSafe = this.terrain.isInSafeZone(player.position);
-    const distFromHome = this.position.distanceTo(this.home);
+    const distFromHome = Math.hypot(this.position.x - this.home.x, this.position.z - this.home.z);
 
     const faceToward = (vec) => {
       if (vec.lengthSq() < 0.0001) return;
@@ -455,11 +505,15 @@ class WorldEnemy {
           this.state = 'WINDUP';
           this.windupDuration = this.isRanged ? 0.52 : this.isBoss ? 0.56 : 0.42;
           this.stateTimer = this.windupDuration;
-          this.lungeDir.copy(toPlayer).normalize();
+          if (toPlayer.lengthSq() > 0.0001) {
+            this.lungeDir.copy(toPlayer).normalize();
+          } else {
+            this.lungeDir.set(Math.sin(this.facingYaw), 0, Math.cos(this.facingYaw));
+          }
           this.hasDealtAttackDamage = false;
         } else {
           const desiredDist = this.isRanged ? this.cfg.attackRange * 0.72 : this.cfg.attackRange * 0.78;
-          if (distToPlayer > desiredDist) {
+          if (distToPlayer > desiredDist && distToPlayer > 0.001) {
             this.position.addScaledVector(toPlayer.clone().normalize(), this.moveSpeed * dt);
           }
         }
@@ -475,33 +529,59 @@ class WorldEnemy {
         faceToward(back);
       }
     } else if (this.state === 'WINDUP') {
-      faceToward(toPlayer);
-      this.stateTimer -= dt;
-      const wDur = Math.max(0.1, this.windupDuration || 0.52);
-      const wProg = Math.max(0, Math.min(1, 1 - this.stateTimer / wDur));
-      this.meshParts.body.position.y = 0.22 * Math.sin(wProg * Math.PI);
-      if (this.warnRing) {
-        this.warnRing.position.set(this.position.x, this.position.y + 0.16, this.position.z);
-        this.warnRing.material.opacity = 0.42 + Math.sin(wProg * Math.PI) * 0.45;
-      }
-      if (this.stateTimer <= 0) {
+      if (player.isDead || playerSafe) {
+        this.state = 'RETURN';
         if (this.warnRing) this.warnRing.material.opacity = 0;
-        if (this.isRanged) {
-          spawnAcidShot?.(this);
-          this.state = 'RECOVER';
-          this.stateTimer = 0.55;
-          this.attackCooldown = 1.6;
-        } else {
-          this.state = 'LUNGE';
-          this.stateTimer = 0.22;
+      } else {
+        faceToward(this.isRanged ? toPlayer : this.lungeDir);
+        this.stateTimer -= dt;
+        const wDur = Math.max(0.1, this.windupDuration || 0.52);
+        const wProg = Math.max(0, Math.min(1, 1 - this.stateTimer / wDur));
+        this.meshParts.body.position.y = 0.22 * Math.sin(wProg * Math.PI);
+        if (this.warnRing) {
+          this.warnRing.position.set(this.position.x, this.position.y + 0.16, this.position.z);
+          this.warnRing.material.opacity = 0.42 + Math.sin(wProg * Math.PI) * 0.45;
+        }
+        if (this.stateTimer <= 0) {
+          if (this.warnRing) this.warnRing.material.opacity = 0;
+          if (this.isRanged) {
+            spawnAcidShot?.(this);
+            this.state = 'RECOVER';
+            this.stateTimer = 0.55;
+            this.attackCooldown = 1.6;
+          } else {
+            this.state = 'LUNGE';
+            this.stateTimer = 0.22;
+          }
         }
       }
     } else if (this.state === 'LUNGE') {
       this.stateTimer -= dt;
-      this.position.addScaledVector(this.lungeDir, (this.isBoss ? 14 : 12.5) * dt);
-      if (!this.hasDealtAttackDamage && distToPlayer < this.radius + 1.55) {
-        player.takeDamage(this.damage || this.cfg.damage, this.position, harvestSystem);
-        this.hasDealtAttackDamage = true;
+      const prevX = this.position.x;
+      const prevZ = this.position.z;
+      const moveDist = (this.isBoss ? 14 : 12.5) * dt;
+      const steps = Math.max(1, Math.ceil(moveDist / 0.45));
+      for (let s = 0; s < steps; s++) {
+        this.position.addScaledVector(this.lungeDir, moveDist / steps);
+        this._clampOutsideSafeZones();
+        this.terrain.resolveObstacles(this.position, this.radius);
+      }
+      if (!this.hasDealtAttackDamage && !player.isDead && !playerSafe) {
+        // Closest point on XZ lunge segment to player center
+        const sx = this.position.x - prevX;
+        const sz = this.position.z - prevZ;
+        const segLenSq = sx * sx + sz * sz;
+        let t = 0;
+        if (segLenSq > 0.00001) {
+          t = Math.max(0, Math.min(1, ((player.position.x - prevX) * sx + (player.position.z - prevZ) * sz) / segLenSq));
+        }
+        const cx = prevX + sx * t;
+        const cz = prevZ + sz * t;
+        const hitDist = Math.hypot(player.position.x - cx, player.position.z - cz);
+        if (hitDist < this.radius + 1.55 && this.terrain.hasLineOfSight(this.position, player.position, 0.15)) {
+          player.takeDamage(this.damage || this.cfg.damage, this.position, harvestSystem);
+          this.hasDealtAttackDamage = true;
+        }
       }
       if (this.stateTimer <= 0) {
         this.state = 'RECOVER';
@@ -509,22 +589,27 @@ class WorldEnemy {
         this.attackCooldown = this.isBoss ? 1.25 : 1.05;
       }
     } else if (this.state === 'BOSS_SLAM_TELEGRAPH') {
-      this.stateTimer -= dt;
-      if (this.slamRing) {
-        const p = 1 - Math.max(0, this.stateTimer) / 1.05;
-        this.slamRing.position.set(this.position.x, this.position.y + 0.25, this.position.z);
-        this.slamRing.scale.setScalar(0.3 + p * 0.75);
-        this.slamRing.material.opacity = 0.35 + p * 0.58;
-      }
-      if (this.stateTimer <= 0) {
+      if (player.isDead || playerSafe) {
+        this.state = 'RETURN';
         if (this.slamRing) this.slamRing.material.opacity = 0;
-        this.sound.playBossSlam();
-        this.vfx?.spawnBossSlam(this.position);
-        if (distToPlayer < 8.6) {
-          player.takeDamage(this.slamDamage || this.cfg.slamDamage, this.position, harvestSystem);
+      } else {
+        this.stateTimer -= dt;
+        if (this.slamRing) {
+          const p = 1 - Math.max(0, this.stateTimer) / 1.05;
+          this.slamRing.position.set(this.position.x, this.position.y + 0.25, this.position.z);
+          this.slamRing.scale.setScalar(0.3 + p * 0.7);
+          this.slamRing.material.opacity = 0.35 + p * 0.58;
         }
-        this.state = 'RECOVER';
-        this.stateTimer = 0.85;
+        if (this.stateTimer <= 0) {
+          if (this.slamRing) this.slamRing.material.opacity = 0;
+          this.sound.playBossSlam();
+          this.vfx?.spawnBossSlam(this.position, 8.25);
+          if (distToPlayer < 8.6 && this.terrain.hasLineOfSight(this.position, player.position, 0.15)) {
+            player.takeDamage(this.slamDamage || this.cfg.slamDamage, this.position, harvestSystem);
+          }
+          this.state = 'RECOVER';
+          this.stateTimer = 0.85;
+        }
       }
     } else if (this.state === 'RECOVER') {
       this.stateTimer -= dt;
@@ -539,17 +624,9 @@ class WorldEnemy {
     }
 
     // Keep wasteland enemies outside all safe zones (Sanctuary & Bunker 09)
-    if (!this.isRiftEnemy) {
-      for (const sz of this.terrain.safeZones || []) {
-        const dx = this.position.x - sz.x;
-        const dz = this.position.z - sz.z;
-        const d = Math.hypot(dx, dz);
-        const minD = sz.radius + 1.8;
-        if (d > 0.001 && d < minD) {
-          this.position.x = sz.x + (dx / d) * minD;
-          this.position.z = sz.z + (dz / d) * minD;
-          if (this.state === 'CHASE') this.state = 'RETURN';
-        }
+    if (this._clampOutsideSafeZones()) {
+      if (this.state === 'CHASE' || this.state === 'WINDUP' || this.state === 'BOSS_SLAM_TELEGRAPH') {
+        this.state = 'RETURN';
       }
     }
 
@@ -609,7 +686,7 @@ export class EnemyManager {
       ['spore_hound', 42, 22], ['spore_hound', 56, 32], ['spore_hound', 66, 52],
       ['spore_hound', 82, 28], ['spore_hound', 48, 56], ['scavenger', 88, 48], ['scavenger', 68, 12],
       // Sunken Highway Ruins (West, Lv 2-4)
-      ['scavenger', -56, 22], ['scavenger', -78, 14], ['scavenger', -96, 38],
+      ['scavenger', -56, 22], ['scavenger', -75, 16], ['scavenger', -96, 38],
       ['scavenger', -114, 18], ['stalker', -88, 58], ['stalker', -118, 46], ['charger', -106, -12],
       // Ash Wastes South (Lv 3-5)
       ['stalker', -14, 96], ['stalker', 26, 108], ['rad_spitter', 8, 132],
@@ -621,7 +698,7 @@ export class EnemyManager {
       ['rad_spitter', -86, -72], ['rad_spitter', -118, -74], ['charger', -98, -112], ['rad_spitter', -126, -104],
       ['mire_leviathan', -108, -92],
       // Meltdown Reactor Complex (Far NE, Lv 7-8 + Boss #3)
-      ['meltdown_brute', 122, -138], ['meltdown_brute', 158, -138], ['rad_spitter', 135, -162], ['meltdown_brute', 166, -164],
+      ['meltdown_brute', 122, -138], ['meltdown_brute', 158, -138], ['rad_spitter', 130, -162], ['meltdown_brute', 166, -164],
       ['reactor_warden', 145, -150],
       // Crystalline Caldera Approach & Endgame Boss #4 (Far North, Lv 9-10)
       ['meltdown_brute', -18, -184], ['meltdown_brute', 18, -184],
@@ -700,8 +777,14 @@ export class EnemyManager {
   }
 
   _spawnAcidShot(enemy) {
-    const start = enemy.position.clone().add(new THREE.Vector3(0, 1.4, 0));
-    const dir = this.player.position.clone().sub(enemy.position).setY(0).normalize();
+    const startY = this.terrain.getHeight(enemy.position.x, enemy.position.z) + 1.25;
+    const start = new THREE.Vector3(enemy.position.x, startY, enemy.position.z);
+    const dir = this.player.position.clone().sub(enemy.position).setY(0);
+    if (dir.lengthSq() > 0.0001) {
+      dir.normalize();
+    } else {
+      dir.set(Math.sin(enemy.facingYaw || 0), 0, Math.cos(enemy.facingYaw || 0));
+    }
     const mesh = new THREE.Mesh(this.acidGeo, this.acidMat);
     mesh.position.copy(start);
     this.scene.add(mesh);
@@ -717,11 +800,11 @@ export class EnemyManager {
   _handleDeath(enemy) {
     if (enemy.warnRing) enemy.warnRing.material.opacity = 0;
 
-    // Volatile Elite explosion on death!
+    // Volatile Elite explosion on death (2D XZ radius 5.5 matched with VFX shockwave 5.15)!
     if (enemy.eliteMod?.id === 'volatile') {
-      this.vfx?.spawnSurgeBurst(enemy.position);
+      this.vfx?.spawnSurgeBurst(enemy.position, 5.15);
       this.sound?.playBossSlam();
-      if (enemy.position.distanceTo(this.player.position) < 5.5) {
+      if (Math.hypot(enemy.position.x - this.player.position.x, enemy.position.z - this.player.position.z) < 5.5) {
         this.player.takeDamage(Math.round(enemy.damage * 0.85), enemy.position, this.harvestSystem);
       }
     }
@@ -796,7 +879,7 @@ export class EnemyManager {
     let bestD = 26;
     for (const e of this.enemies) {
       if (e.isDead || e.isBoss) continue;
-      const d = e.position.distanceTo(playerPos);
+      const d = Math.hypot(e.position.x - playerPos.x, e.position.z - playerPos.z);
       if (d < bestD && (e.hp < e.maxHp || e.state !== 'PATROL' || d < 14 || e.id === this.player.lockedEnemyId)) {
         bestD = d;
         best = e;
@@ -810,7 +893,7 @@ export class EnemyManager {
     let bestD = 38;
     for (const e of this.enemies) {
       if (!e.isBoss || e.isDead) continue;
-      const d = e.position.distanceTo(playerPos);
+      const d = Math.hypot(e.position.x - playerPos.x, e.position.z - playerPos.z);
       if (d < bestD) {
         bestD = d;
         best = e;
@@ -824,26 +907,112 @@ export class EnemyManager {
       enemy.update(dt, player, harvestSystem, (en) => this._spawnAcidShot(en));
     }
 
-    // Update enemy acid projectiles
+    // Enemy-to-enemy XZ separation + soft player-enemy body pushout (active enemies only)
+    const active = [];
+    for (const e of this.enemies) {
+      if (e.isDead) continue;
+      if (Math.hypot(e.position.x - player.position.x, e.position.z - player.position.z) <= 115 || e.state !== 'PATROL') {
+        active.push(e);
+      }
+    }
+
+    for (let i = 0; i < active.length; i++) {
+      const a = active[i];
+      for (let j = i + 1; j < active.length; j++) {
+        const b = active[j];
+        let dx = b.position.x - a.position.x;
+        let dz = b.position.z - a.position.z;
+        const minSep = (a.radius + b.radius) * 0.92;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < minSep * minSep) {
+          let d = Math.sqrt(dSq);
+          if (d <= 0.001) {
+            dx = 1;
+            dz = 0;
+            d = 1;
+          }
+          const push = (minSep - d) * 0.5;
+          const nx = dx / d;
+          const nz = dz / d;
+          const wa = a.isBoss ? 0.25 : 1.0;
+          const wb = b.isBoss ? 0.25 : 1.0;
+          const wSum = wa + wb;
+          a.position.x -= nx * push * (wb / wSum) * 2;
+          a.position.z -= nz * push * (wb / wSum) * 2;
+          b.position.x += nx * push * (wa / wSum) * 2;
+          b.position.z += nz * push * (wa / wSum) * 2;
+        }
+      }
+    }
+
+    const canPushPlayer = !player.isDead && !player.isInvulnerable && !(player.dodgeTimer > 0);
+    const pRad = player.isMounted ? 0.95 : 0.58;
+    for (const e of active) {
+      if (canPushPlayer) {
+        let dx = player.position.x - e.position.x;
+        let dz = player.position.z - e.position.z;
+        const minSep = e.radius + pRad;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < minSep * minSep) {
+          let d = Math.sqrt(dSq);
+          if (d <= 0.001) {
+            dx = Math.sin(e.facingYaw || 0);
+            dz = Math.cos(e.facingYaw || 0);
+            d = Math.hypot(dx, dz) || 1;
+          }
+          const overlap = minSep - d;
+          const nx = dx / d;
+          const nz = dz / d;
+          // Push enemy more than player so combat feels responsive
+          e.position.x -= nx * overlap * 0.7;
+          e.position.z -= nz * overlap * 0.7;
+          player.position.x += nx * overlap * 0.3;
+          player.position.z += nz * overlap * 0.3;
+          this.terrain.resolveObstacles(player.position, pRad);
+          player.position.y = this.terrain.getHeight(player.position.x, player.position.z);
+          if (player.mesh) player.mesh.position.copy(player.position);
+        }
+      }
+      e._clampOutsideSafeZones();
+      this.terrain.resolveObstacles(e.position, e.radius);
+      e.position.y = this.terrain.getHeight(e.position.x, e.position.z);
+      e.mesh.position.copy(e.position);
+    }
+
+    // Update enemy acid projectiles (sub-stepped, wall-first, safe-zone blocked, visual-matched 0.90 hit radius)
     for (let i = this.enemyProjectiles.length - 1; i >= 0; i--) {
       const p = this.enemyProjectiles[i];
       p.life -= dt;
-      p.mesh.position.addScaledVector(p.dir, 17 * dt);
-      p.mesh.position.y = this.terrain.getHeight(p.mesh.position.x, p.mesh.position.z) + 1.25;
-      this.vfx?.spawnBoltTrail(p.mesh.position, 0x9dff4a);
-
+      const moveDist = 17 * dt;
+      const steps = Math.max(1, Math.ceil(moveDist / 0.45));
+      const stepLen = moveDist / steps;
       let done = false;
-      const dPlayer = Math.hypot(p.mesh.position.x - player.position.x, p.mesh.position.z - player.position.z);
-      if (!player.isDead && dPlayer < 1.15) {
-        const hit = player.takeDamage(p.dmg, p.mesh.position, harvestSystem);
-        if (hit && !this.terrain.isInSafeZone(player.position)) {
-          player.radiation = Math.min(100, player.radiation + 9);
+
+      for (let s = 0; s < steps && !done; s++) {
+        const nx = p.mesh.position.x + p.dir.x * stepLen;
+        const nz = p.mesh.position.z + p.dir.z * stepLen;
+        const ny = this.terrain.getHeight(nx, nz) + 1.25;
+        p.mesh.position.set(nx, ny, nz);
+
+        if (this.terrain.isPointBlocked(nx, nz, 0.32) || this.terrain.isInSafeZone({ x: nx, z: nz })) {
+          this.vfx?.spawnHitSparks(p.mesh.position, 0x9dff4a, false);
+          done = true;
+          break;
         }
-        this.vfx?.spawnHitSparks(p.mesh.position, 0x9dff4a, false);
-        done = true;
-      } else if (this.terrain.isPointBlocked(p.mesh.position.x, p.mesh.position.z, 0.25)) {
-        done = true;
+
+        const dPlayer = Math.hypot(nx - player.position.x, nz - player.position.z);
+        const yDiff = Math.abs(ny - (player.position.y + 1.0));
+        if (!player.isDead && dPlayer < 0.90 && yDiff < 1.6) {
+          const hit = player.takeDamage(p.dmg, p.mesh.position, harvestSystem);
+          if (hit && !this.terrain.isInSafeZone(player.position)) {
+            player.radiation = Math.min(100, player.radiation + 9);
+          }
+          this.vfx?.spawnHitSparks(p.mesh.position, 0x9dff4a, false);
+          done = true;
+        }
       }
+
+      if (!done) this.vfx?.spawnBoltTrail(p.mesh.position, 0x9dff4a);
 
       if (done || p.life <= 0) {
         this.scene.remove(p.mesh);

@@ -62,8 +62,8 @@ export class HarvestSystem {
       // Toxic Mire & Ruins
       [-92, -88], [-116, -98], [-114, 14],
       // Meltdown Reactor & Caldera
-      [126, -142], [142, -148], [156, -168], [134, -176],
-      [-14, -182], [14, -184], [26, 142], [-22, 148],
+      [122, -134], [145, -142], [156, -168], [130, -178],
+      [-14, -182], [18, -182], [26, 142], [-22, 148],
     ];
     for (const [x, z] of quartzSpots) {
       this.spawnNode('quartz', new THREE.Vector3(x, 0, z));
@@ -79,16 +79,18 @@ export class HarvestSystem {
     };
     const durations = { moss: 1.25, quartz: 1.55, carcass: 1.3, boss_carcass: 1.8 };
 
-    const y = this.terrain.getHeight(pos.x, pos.z);
+    const safePos = new THREE.Vector3(pos.x, 0, pos.z);
+    this.terrain.resolveObstacles(safePos, 1.0);
+    const y = this.terrain.getHeight(safePos.x, safePos.z);
     const mesh = createResourceNodeMesh(kind);
-    mesh.position.set(pos.x, y, pos.z);
+    mesh.position.set(safePos.x, y, safePos.z);
     this.scene.add(mesh);
 
     this.nodes.push({
       kind,
       label: labels[kind],
       duration: durations[kind] || 1.4,
-      position: new THREE.Vector3(pos.x, y, pos.z),
+      position: new THREE.Vector3(safePos.x, y, safePos.z),
       mesh,
       depleted: false,
       respawnTimer: 0,
@@ -197,7 +199,7 @@ export class HarvestSystem {
         node.mesh.children[0].rotation.y = elapsed * 1.4;
       }
 
-      const d = player.position.distanceTo(node.position);
+      const d = Math.hypot(player.position.x - node.position.x, player.position.z - node.position.z);
       if (d < nearestDist) {
         nearestDist = d;
         nearest = node;

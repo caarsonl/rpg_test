@@ -54,13 +54,15 @@ export class InteractiveProps {
       // Ash Wastes South
       [-12, 118], [22, 132], [38, 152], [-8, 162],
       // Caldera Approach
-      [-14, -185], [14, -185],
+      [-10, -183], [10, -183],
     ];
 
     coords.forEach(([x, z], idx) => {
-      const y = this.terrain.getHeight(x, z);
+      const safePos = new THREE.Vector3(x, 0, z);
+      this.terrain.resolveObstacles(safePos, 1.0);
+      const y = this.terrain.getHeight(safePos.x, safePos.z);
       const group = new THREE.Group();
-      group.position.set(x, y, z);
+      group.position.set(safePos.x, y, safePos.z);
 
       const b = new THREE.Mesh(bodyGeo, bodyMat);
       b.position.y = 0.72;
@@ -79,7 +81,7 @@ export class InteractiveProps {
       this.barrels.push({
         id: `barrel_${idx}`,
         mesh: group,
-        position: new THREE.Vector3(x, y, z),
+        position: new THREE.Vector3(safePos.x, y, safePos.z),
         alive: true,
         respawnTimer: 0,
       });
@@ -92,9 +94,9 @@ export class InteractiveProps {
     const stripGeo = new THREE.BoxGeometry(1.58, 0.14, 0.18);
 
     const coords = [
-      { x: 64, z: 26, tier: 1 },
+      { x: 64, z: 28, tier: 1 },
       { x: 94, z: 54, tier: 2 },
-      { x: -78, z: 10, tier: 2 },
+      { x: -76, z: 8, tier: 2 },
       { x: -124, z: 38, tier: 3 },
       { x: -94, z: 68, tier: 3 },
       { x: 122, z: -48, tier: 4 },
@@ -106,14 +108,16 @@ export class InteractiveProps {
       { x: 46, z: 168, tier: 4 },
       { x: 132, z: -146, tier: 7 },
       { x: 166, z: -168, tier: 8 },
-      { x: -22, z: -196, tier: 8 },
-      { x: 24, z: -196, tier: 9 },
+      { x: -18, z: -198, tier: 8 },
+      { x: 18, z: -198, tier: 9 },
     ];
 
     coords.forEach((c, idx) => {
-      const y = this.terrain.getHeight(c.x, c.z);
+      const safePos = new THREE.Vector3(c.x, 0, c.z);
+      this.terrain.resolveObstacles(safePos, 1.0);
+      const y = this.terrain.getHeight(safePos.x, safePos.z);
       const group = new THREE.Group();
-      group.position.set(c.x, y, c.z);
+      group.position.set(safePos.x, y, safePos.z);
 
       const isHigh = c.tier >= 6;
       const bodyMat = new THREE.MeshStandardMaterial({ color: isHigh ? 0x3b2c4a : 0x394a48, metalness: 0.55, roughness: 0.38 });
@@ -171,26 +175,26 @@ export class InteractiveProps {
     barrel.mesh.visible = false;
 
     const pos = barrel.position;
-    this.vfx?.spawnSurgeBurst(pos);
+    const blastRadius = 10.5;
+    this.vfx?.spawnSurgeBurst(pos, blastRadius - 0.35);
     this.vfx?.spawnHitSparks(pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x9dff4a, true);
     this.vfx?.addCameraShake(0.22, pos, 24);
     this.sound?.playBossSlam();
     this.hud?.spawnFloatingText(pos.clone().add(new THREE.Vector3(0, 2.4, 0)), 'RAD BLAST!', '#a8ff4a');
 
-    const blastRadius = 10.5;
     const dmg = Math.round((player?.stats?.atk || 24) * 2.8 + 45);
     for (const enemy of enemies || []) {
       if (enemy.isDead) continue;
-      const d = enemy.position.distanceTo(pos);
+      const d = Math.hypot(enemy.position.x - pos.x, enemy.position.z - pos.z);
       if (d <= blastRadius + (enemy.radius || 0.7)) {
         enemy.takeDamage(dmg, pos, 3.2, true);
         this.vfx?.spawnHitSparks(enemy.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x9dff4a, true);
       }
     }
 
-    // Chain-detonate any adjacent barrel within 7 units!
+    // Chain-detonate any adjacent barrel within 7.2 units!
     for (const other of this.barrels) {
-      if (other.alive && other.position.distanceTo(pos) < 7.2) {
+      if (other.alive && Math.hypot(other.position.x - pos.x, other.position.z - pos.z) < 7.2) {
         this.detonateBarrel(other, enemies, player);
       }
     }
@@ -249,13 +253,15 @@ export class InteractiveProps {
   spawnLootDrop(pos, { shards = 0, items = null, gear = null, rarity = 'uncommon' }) {
     const colHex = RARITY_COLORS[gear?.rarity || rarity] || '#6ef29b';
     const col = new THREE.Color(colHex);
-    const group = new THREE.Group();
-    const y = this.terrain.getHeight(pos.x, pos.z);
-    group.position.set(
+    const dropPos = new THREE.Vector3(
       pos.x + (Math.random() - 0.5) * 2.2,
-      y,
+      0,
       pos.z + (Math.random() - 0.5) * 2.2,
     );
+    this.terrain.resolveObstacles(dropPos, 0.45);
+    dropPos.y = this.terrain.getHeight(dropPos.x, dropPos.z);
+    const group = new THREE.Group();
+    group.position.copy(dropPos);
 
     const orb = new THREE.Mesh(
       this.lootOrbGeo,
@@ -375,7 +381,7 @@ export class InteractiveProps {
         continue;
       }
       c.beacon.material.opacity = 0.18 + Math.sin(elapsed * 3 + c.tier) * 0.08;
-      const d = c.position.distanceTo(player.position);
+      const d = Math.hypot(c.position.x - player.position.x, c.position.z - player.position.z);
       if (d < bestChestDist) {
         bestChestDist = d;
         this.nearestChest = c;
@@ -389,15 +395,25 @@ export class InteractiveProps {
       drop.orb.rotation.y += dt * 3.0;
       drop.orb.position.y = 0.65 + Math.sin(elapsed * 4 + i) * 0.16;
 
-      const dPlayer = Math.hypot(drop.position.x - player.position.x, drop.position.z - player.position.z);
+      let dPlayer = Math.hypot(drop.position.x - player.position.x, drop.position.z - player.position.z);
       const dDrone = dronePos ? Math.hypot(drop.position.x - dronePos.x, drop.position.z - dronePos.z) : 999;
 
-      // Magnetic pull within 9.5 units
-      if (!player.isDead && !player.uiModalOpen && (dPlayer < 9.5 || dDrone < 8.0)) {
-        const pullDir = player.position.clone().sub(drop.position).setY(0).normalize();
-        drop.position.addScaledVector(pullDir, Math.min(dPlayer, 15 * dt));
-        drop.position.y = this.terrain.getHeight(drop.position.x, drop.position.z);
-        drop.mesh.position.copy(drop.position);
+      // Magnetic pull within 9.5 units (blocked by solid walls)
+      if (!player.isDead && !player.uiModalOpen && (dPlayer < 9.5 || dDrone < 8.0) && dPlayer > 0.001) {
+        const pullDir = player.position.clone().sub(drop.position).setY(0);
+        if (pullDir.lengthSq() > 0.0001) {
+          pullDir.normalize();
+          const step = Math.min(dPlayer, 15 * dt);
+          const nextX = drop.position.x + pullDir.x * step;
+          const nextZ = drop.position.z + pullDir.z * step;
+          if (!this.terrain.isPointBlocked(nextX, nextZ, 0.2)) {
+            drop.position.x = nextX;
+            drop.position.z = nextZ;
+            drop.position.y = this.terrain.getHeight(nextX, nextZ);
+            drop.mesh.position.copy(drop.position);
+            dPlayer = Math.hypot(drop.position.x - player.position.x, drop.position.z - player.position.z);
+          }
+        }
       }
 
       if (!player.isDead && !player.uiModalOpen && dPlayer < 2.2) {

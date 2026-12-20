@@ -407,7 +407,7 @@ export class VfxSystem {
     this.triggerFlash(pos.clone().add(new THREE.Vector3(0, 1.4, 0)), color, 6.0, 0.32);
   }
 
-  spawnSurgeBurst(pos) {
+  spawnSurgeBurst(pos, shockwaveRadius = 7.6) {
     for (let i = 0; i < 34; i++) {
       const a = Math.random() * Math.PI * 2;
       const spd = 4.5 + Math.random() * 6.5;
@@ -427,13 +427,13 @@ export class VfxSystem {
         alpha: 1.0,
       });
     }
-    this.spawnShockwave(pos, 7.6, 0x9cff57, 0.48);
-    this.spawnShockwave(pos, 4.6, 0xd8ff99, 0.32);
+    this.spawnShockwave(pos, Math.max(1.5, shockwaveRadius), 0x9cff57, 0.48);
+    this.spawnShockwave(pos, Math.max(1.0, shockwaveRadius * 0.6), 0xd8ff99, 0.32);
     this.triggerFlash(pos.clone().add(new THREE.Vector3(0, 1.8, 0)), 0x9cff57, 12.0, 0.38);
     this.addCameraShake(0.18, pos, 22);
   }
 
-  spawnBossSlam(pos) {
+  spawnBossSlam(pos, shockwaveRadius = 8.25) {
     for (let i = 0; i < 38; i++) {
       const a = Math.random() * Math.PI * 2;
       const spd = 5.0 + Math.random() * 8.0;
@@ -454,7 +454,7 @@ export class VfxSystem {
       });
     }
     this.spawnDust(pos, 16, 0x625772);
-    this.spawnShockwave(pos, 8.8, 0xd86eff, 0.55);
+    this.spawnShockwave(pos, Math.max(2.0, shockwaveRadius), 0xd86eff, 0.55);
     this.triggerFlash(pos.clone().add(new THREE.Vector3(0, 2.2, 0)), 0xd05cff, 15.0, 0.45);
     this.addCameraShake(0.24, pos, 26);
   }

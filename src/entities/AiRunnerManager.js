@@ -7,7 +7,7 @@ const AI_RUNNER_SPECS = [
   { name: 'Dax-Glow', title: 'Rad-Weaver', coat: 0x3b5228, visor: 0xa8ff4a, blade: 0x9eff4a, homeX: 96, homeZ: -54 },
   { name: 'Nox-4', title: 'Ranger', coat: 0x4b3161, visor: 0xdf87ff, blade: 0xd06cff, homeX: -92, homeZ: -78 },
   { name: 'Sable', title: 'Scout', coat: 0x6e5b24, visor: 0xffe047, blade: 0xffe066, homeX: 18, homeZ: 120 },
-  { name: 'Orlov', title: 'Veteran', coat: 0x394b46, visor: 0x7effb2, blade: 0x68fff0, homeX: -12, homeZ: -102 },
+  { name: 'Orlov', title: 'Veteran', coat: 0x394b46, visor: 0x7effb2, blade: 0x68fff0, homeX: -12, homeZ: -96 },
 ];
 
 const CHATTER_LINES = [
@@ -47,30 +47,46 @@ export class AiRunnerManager {
         meshParts.bladeEdgeMat.emissive.setHex(spec.blade);
       }
 
-      const y = terrain.getHeight(spec.homeX, spec.homeZ);
-      meshParts.root.position.set(spec.homeX, y, spec.homeZ);
+      const startPos = new THREE.Vector3(spec.homeX, 0, spec.homeZ);
+      terrain.resolveObstacles(startPos, 0.7);
+      const y = terrain.getHeight(startPos.x, startPos.z);
+      startPos.y = y;
+      meshParts.root.position.copy(startPos);
       scene.add(meshParts.root);
 
-      return {
+      const runner = {
         id: `ai_runner_${idx}`,
         ...spec,
         meshParts,
         mesh: meshParts.root,
         boltMat: new THREE.MeshBasicMaterial({ color: spec.blade }),
-        position: new THREE.Vector3(spec.homeX, y, spec.homeZ),
-        home: new THREE.Vector3(spec.homeX, y, spec.homeZ),
-        patrolTarget: new THREE.Vector3(spec.homeX + 8, y, spec.homeZ + 8),
+        position: startPos.clone(),
+        home: startPos.clone(),
+        patrolTarget: startPos.clone(),
+        patrolTimer: 0,
         facingYaw: Math.random() * Math.PI * 2,
         attackCooldown: 0,
         animTime: Math.random() * 10,
       };
+      this._pickPatrol(runner);
+      return runner;
     });
   }
 
   _pickPatrol(r) {
-    const a = Math.random() * Math.PI * 2;
-    const dist = 10 + Math.random() * 24;
-    r.patrolTarget.set(r.home.x + Math.cos(a) * dist, 0, r.home.z + Math.sin(a) * dist);
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const a = Math.random() * Math.PI * 2;
+      const dist = 10 + Math.random() * 24;
+      const tx = r.home.x + Math.cos(a) * dist;
+      const tz = r.home.z + Math.sin(a) * dist;
+      if (this.terrain.isPointBlocked(tx, tz, 0.65)) continue;
+      if (this.terrain.isInSafeZone({ x: tx, z: tz })) continue;
+      r.patrolTarget.set(tx, this.terrain.getHeight(tx, tz), tz);
+      r.patrolTimer = 9 + Math.random() * 5;
+      return;
+    }
+    r.patrolTarget.copy(r.home);
+    r.patrolTimer = 5;
   }
 
   update(dt, elapsed, player, enemies) {
@@ -84,18 +100,18 @@ export class AiRunnerManager {
     }
 
     for (const r of this.runners) {
-      const distPlayer = r.position.distanceTo(player.position);
+      const distPlayer = Math.hypot(r.position.x - player.position.x, r.position.z - player.position.z);
       if (distPlayer > 140) continue; // Sleep far AI runners for smooth performance
 
       r.attackCooldown = Math.max(0, r.attackCooldown - dt);
 
-      // Find nearest living non-boss mutant within 20 units
+      // Find nearest living non-boss mutant within 20 units with clear LOS
       let target = null;
       let bestD = 20;
       for (const e of enemies) {
         if (e.isDead || e.isBoss || e.isRiftEnemy) continue;
-        const d = e.position.distanceTo(r.position);
-        if (d < bestD) {
+        const d = Math.hypot(e.position.x - r.position.x, e.position.z - r.position.z);
+        if (d < bestD && this.terrain.hasLineOfSight(r.position, e.position, 0.12)) {
           bestD = d;
           target = e;
         }
@@ -107,24 +123,26 @@ export class AiRunnerManager {
         const dist = toE.length();
         if (dist > 0.01) {
           r.facingYaw = Math.atan2(toE.x, toE.z);
-        }
-        if (dist > 6.5) {
-          r.position.addScaledVector(toE.normalize(), 6.2 * dt);
-          moving = true;
-        }
-        if (r.attackCooldown <= 0 && dist < 16) {
-          r.attackCooldown = 1.35 + Math.random() * 0.45;
-          const dir = toE.normalize();
-          const mesh = new THREE.Mesh(this.boltGeo, r.boltMat);
-          mesh.position.copy(r.position).add(new THREE.Vector3(0, 1.35, 0));
-          this.scene.add(mesh);
-          this.bolts.push({ mesh, dir, target, color: r.blade, life: 0.9, dmg: 14 + Math.floor((player.level || 1) * 2.5) });
+          toE.normalize();
+          if (dist > 6.5) {
+            r.position.addScaledVector(toE, 6.2 * dt);
+            moving = true;
+          }
+          if (r.attackCooldown <= 0 && dist < 16) {
+            r.attackCooldown = 1.35 + Math.random() * 0.45;
+            const mesh = new THREE.Mesh(this.boltGeo, r.boltMat);
+            const boltY = this.terrain.getHeight(r.position.x, r.position.z) + 1.3;
+            mesh.position.set(r.position.x, boltY, r.position.z);
+            this.scene.add(mesh);
+            this.bolts.push({ mesh, dir: toE.clone(), color: r.blade, life: 0.9, dmg: 14 + Math.floor((player.level || 1) * 2.5) });
+          }
         }
       } else {
+        r.patrolTimer -= dt;
         const toP = r.patrolTarget.clone().sub(r.position).setY(0);
-        if (toP.length() < 2.0) {
+        if (toP.length() < 2.0 || r.patrolTimer <= 0) {
           this._pickPatrol(r);
-        } else {
+        } else if (toP.lengthSq() > 0.0001) {
           toP.normalize();
           r.position.addScaledVector(toP, 4.4 * dt);
           r.facingYaw = Math.atan2(toP.x, toP.z);
@@ -132,7 +150,7 @@ export class AiRunnerManager {
         }
       }
 
-      this.terrain.resolveObstacles(r.position, 0.55);
+      this.terrain.resolveObstacles(r.position, 0.58);
       r.position.y = this.terrain.getHeight(r.position.x, r.position.z);
       r.mesh.position.copy(r.position);
       r.mesh.rotation.y = r.facingYaw;
@@ -147,16 +165,36 @@ export class AiRunnerManager {
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i];
       b.life -= dt;
-      b.mesh.position.addScaledVector(b.dir, 26 * dt);
+      const moveDist = 26 * dt;
+      const steps = Math.max(1, Math.ceil(moveDist / 0.45));
+      const stepLen = moveDist / steps;
       let hit = false;
-      if (b.target && !b.target.isDead) {
-        const d = Math.hypot(b.mesh.position.x - b.target.position.x, b.mesh.position.z - b.target.position.z);
-        if (d < (b.target.radius || 0.8) + 0.55) {
-          b.target.takeDamage(b.dmg, b.mesh.position, 0.35, false);
+
+      for (let s = 0; s < steps && !hit; s++) {
+        const nx = b.mesh.position.x + b.dir.x * stepLen;
+        const nz = b.mesh.position.z + b.dir.z * stepLen;
+        const ny = this.terrain.getHeight(nx, nz) + 1.3;
+        b.mesh.position.set(nx, ny, nz);
+
+        if (this.terrain.isPointBlocked(nx, nz, 0.22)) {
           this.vfx?.spawnHitSparks(b.mesh.position, b.color, false);
           hit = true;
+          break;
+        }
+
+        for (const e of enemies) {
+          if (e.isDead || e.isBoss || e.isRiftEnemy) continue;
+          const d = Math.hypot(nx - e.position.x, nz - e.position.z);
+          const yDiff = Math.abs(ny - (e.position.y + 1.0));
+          if (d < (e.radius || 0.8) + 0.25 && yDiff < 2.0) {
+            e.takeDamage(b.dmg, b.mesh.position, 0.35, false);
+            this.vfx?.spawnHitSparks(b.mesh.position, b.color, false);
+            hit = true;
+            break;
+          }
         }
       }
+
       if (hit || b.life <= 0) {
         this.scene.remove(b.mesh);
         this.bolts.splice(i, 1);

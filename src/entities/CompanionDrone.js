@@ -58,9 +58,10 @@ export class CompanionDrone {
     this.scene.add(this.root);
   }
 
-  update(dt, elapsed, player, enemies) {
+  update(dt, elapsed, player, enemies, interactiveProps = null) {
     if (!player) return;
 
+    const propsRef = interactiveProps || player.interactiveProps || null;
     const mode = this.progression?.droneMode || 'laser';
     const tier = this.progression?.droneTier || 1;
     const tierMult = 1 + (tier - 1) * 0.28;
@@ -77,6 +78,9 @@ export class CompanionDrone {
     const targetY = player.position.y + 2.35 + Math.sin(elapsed * 3.4) * 0.22;
 
     this.position.lerp(new THREE.Vector3(targetX, targetY, targetZ), Math.min(1, dt * 6.5));
+    this.terrain.resolveObstacles(this.position, 0.45);
+    const minDroneY = this.terrain.getHeight(this.position.x, this.position.z) + 1.0;
+    if (this.position.y < minDroneY) this.position.y = minDroneY;
     this.root.position.copy(this.position);
     this.ring.rotation.z += dt * (3.2 + tier * 0.5);
 
@@ -98,8 +102,9 @@ export class CompanionDrone {
     if (!player.isDead && !this.terrain.isInSafeZone(player.position)) {
       for (const e of enemies) {
         if (e.isDead) continue;
-        const d = e.position.distanceTo(player.position);
+        const d = Math.hypot(e.position.x - player.position.x, e.position.z - player.position.z);
         if (d < bestD && (e.state !== 'PATROL' || d < 14 || e.isRiftEnemy)) {
+          if (!this.terrain.hasLineOfSight(this.position, e.position, 0.12)) continue;
           bestD = d;
           targetEnemy = e;
         }
@@ -115,7 +120,12 @@ export class CompanionDrone {
         const baseCd = mode === 'plasma' ? 1.45 : mode === 'healer' ? 1.55 : 0.95;
         this.fireCooldown = Math.max(0.36, baseCd / Math.sqrt(talentMult));
 
-        const dir = lookPos.sub(this.position).normalize();
+        const dir = lookPos.sub(this.position);
+        if (dir.lengthSq() > 0.0001) {
+          dir.normalize();
+        } else {
+          dir.set(Math.sin(player.facingYaw || 0), 0, Math.cos(player.facingYaw || 0));
+        }
         const isPlasma = mode === 'plasma';
         const mesh = new THREE.Mesh(this.boltGeo, isPlasma ? this.plasmaMat : this.laserMat);
         if (isPlasma) mesh.scale.setScalar(1.65);
@@ -130,36 +140,77 @@ export class CompanionDrone {
       this.root.rotation.y = player.facingYaw;
     }
 
+    const triggerPlasmaSplash = (pos, dmg) => {
+      for (const other of enemies) {
+        if (other.isDead) continue;
+        const distXZ = Math.hypot(other.position.x - pos.x, other.position.z - pos.z);
+        if (distXZ <= 5.2 + (other.radius || 0.75) && this.terrain.hasLineOfSight(pos, other.position, 0.12)) {
+          other.takeDamage(dmg, pos, 0.5, false);
+        }
+      }
+      propsRef?.checkBarrelHit(pos, 5.2, enemies, player);
+      this.vfx?.spawnHitSparks(pos, 0xa8ff4a, true);
+    };
+
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i];
       b.life -= dt;
       if (b.target && !b.target.isDead) {
         const aim = b.target.position.clone().add(new THREE.Vector3(0, 1.1, 0)).sub(b.mesh.position);
-        if (aim.lengthSq() > 0.01) b.dir.lerp(aim.normalize(), Math.min(1, dt * 12)).normalize();
+        if (aim.lengthSq() > 0.01) {
+          b.dir.lerp(aim.normalize(), Math.min(1, dt * 12));
+          if (b.dir.lengthSq() > 0.0001) b.dir.normalize();
+        }
       }
-      b.mesh.position.addScaledVector(b.dir, (b.isPlasma ? 24 : 32) * dt);
 
+      const speed = b.isPlasma ? 24 : 32;
+      const moveDist = speed * dt;
+      const steps = Math.max(1, Math.ceil(moveDist / 0.45));
+      const stepLen = moveDist / steps;
+      const wallRad = b.isPlasma ? 0.25 : 0.16;
+      const hitPad = b.isPlasma ? 0.35 : 0.25;
       let hit = false;
-      for (const e of enemies) {
-        if (e.isDead) continue;
-        const dx = b.mesh.position.x - e.position.x;
-        const dz = b.mesh.position.z - e.position.z;
-        const r = (e.radius || 0.75) + (b.isPlasma ? 0.7 : 0.45);
-        if (dx * dx + dz * dz < r * r) {
+
+      for (let s = 0; s < steps && !hit; s++) {
+        b.mesh.position.addScaledVector(b.dir, stepLen);
+        const minY = this.terrain.getHeight(b.mesh.position.x, b.mesh.position.z) + 0.3;
+        if (b.mesh.position.y < minY) b.mesh.position.y = minY;
+
+        if (this.terrain.isPointBlocked(b.mesh.position.x, b.mesh.position.z, wallRad)) {
           if (b.isPlasma) {
-            // Explosive AoE splash hitting pack!
-            for (const other of enemies) {
-              if (!other.isDead && other.position.distanceTo(b.mesh.position) <= 5.2) {
-                other.takeDamage(b.dmg, b.mesh.position, 0.5, false);
-              }
-            }
-            this.vfx?.spawnHitSparks(b.mesh.position, 0xa8ff4a, true);
+            triggerPlasmaSplash(b.mesh.position, b.dmg);
           } else {
-            e.takeDamage(b.dmg, this.position, 0.2, false);
             this.vfx?.spawnHitSparks(b.mesh.position, 0x68fff0, false);
           }
           hit = true;
           break;
+        }
+
+        for (const e of enemies) {
+          if (e.isDead) continue;
+          const dx = b.mesh.position.x - e.position.x;
+          const dz = b.mesh.position.z - e.position.z;
+          const r = (e.radius || 0.75) + hitPad;
+          const yDiff = Math.abs(b.mesh.position.y - (e.position.y + 1.0));
+          if (dx * dx + dz * dz < r * r && yDiff < 2.1) {
+            if (b.isPlasma) {
+              triggerPlasmaSplash(b.mesh.position, b.dmg);
+            } else {
+              e.takeDamage(b.dmg, this.position, 0.2, false);
+              this.vfx?.spawnHitSparks(b.mesh.position, 0x68fff0, false);
+            }
+            hit = true;
+            break;
+          }
+        }
+
+        if (!hit && propsRef?.checkBarrelHit(b.mesh.position, wallRad + 0.35, enemies, player)) {
+          if (b.isPlasma) {
+            triggerPlasmaSplash(b.mesh.position, b.dmg);
+          } else {
+            this.vfx?.spawnHitSparks(b.mesh.position, 0x68fff0, false);
+          }
+          hit = true;
         }
       }
 

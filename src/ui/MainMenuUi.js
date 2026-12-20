@@ -115,7 +115,7 @@ export class MainMenuUi {
     this.close();
     this.hud.showZoneBanner(
       `WELCOME BACK, ${this.progression.characterName.toUpperCase()}`,
-      'Isotope Basin v5.2 · PBR Normal Maps, Dual Bloom & Adaptive Perf!',
+      'Isotope Basin v5.3 · Precision Hitboxes, OBB Walls & LOS Physics!',
       '#68fff0',
     );
     this.activityFeed?.push('WORLD', `${this.progression.characterName} connected to Aegis Sanctuary.`, '#68fff0');
@@ -188,7 +188,7 @@ export class MainMenuUi {
         : '';
 
       this.panel.innerHTML = `
-        <div class="mm-badge">☢ SINGLE-PLAYER RADIOACTIVE ACTION MMORPG · v5.2</div>
+        <div class="mm-badge">☢ SINGLE-PLAYER RADIOACTIVE ACTION MMORPG · v5.3</div>
         <h1 class="mm-title">ASHLINE</h1>
         <div class="mm-subtitle">ISOTOPE BASIN · DEEP RPG EDITION</div>
         <p class="mm-tagline">

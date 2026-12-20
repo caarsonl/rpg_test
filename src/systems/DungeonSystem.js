@@ -43,23 +43,49 @@ export class DungeonSystem {
     this.vfx?.spawnHealBurst(player.position, new THREE.Color(def.color).getHex(), 28);
     this.hud?.showZoneBanner(def.name.toUpperCase(), `Wave 1 / ${def.waves.length} — Survive & Claim Mythic Loot!`, def.color);
     this.activityFeed?.push('RIFT', `Entered ${def.name}!`, def.color);
-    this._spawnCurrentWave();
+    this._spawnCurrentWave(player);
     return true;
   }
 
-  _spawnCurrentWave() {
+  _spawnCurrentWave(player = null) {
     const r = this.activeRift;
     if (!r) return;
     const wave = r.def.waves[r.waveIndex];
     if (!wave) return;
 
     const ac = this.terrain.riftArenaCenter;
+    const maxR = (this.terrain.riftArenaRadius || 26) - 2.0;
+    const px = player ? player.position.x : ac.x;
+    const pz = player ? player.position.z : ac.z + 14;
     r.enemyIds = [];
     wave.forEach((kind, idx) => {
       const a = (idx / wave.length) * Math.PI * 2 - Math.PI / 2;
       const dist = idx === 0 && wave.length <= 3 ? 8 : 13;
-      const ex = ac.x + Math.cos(a) * dist;
-      const ez = ac.z + Math.sin(a) * dist - 3;
+      let ex = ac.x + Math.cos(a) * dist;
+      let ez = ac.z + Math.sin(a) * dist - 3;
+
+      // Ensure no enemy spawns right on top of the player (keep >= 9.0u clearance)
+      const dPlayer = Math.hypot(ex - px, ez - pz);
+      if (dPlayer < 9.0) {
+        const oppX = ac.x - px;
+        const oppZ = ac.z - pz;
+        const oppLen = Math.hypot(oppX, oppZ) || 1;
+        const perpX = -oppZ / oppLen;
+        const perpZ = oppX / oppLen;
+        const side = (idx % 2 === 0 ? 1 : -1) * 4.5;
+        ex = ac.x + (oppX / oppLen) * 10.5 + perpX * side;
+        ez = ac.z + (oppZ / oppLen) * 10.5 + perpZ * side;
+      }
+
+      // Clamp strictly inside the Rift Arena inner wall
+      const rx = ex - ac.x;
+      const rz = ez - ac.z;
+      const rd = Math.hypot(rx, rz);
+      if (rd > maxR) {
+        ex = ac.x + (rx / rd) * maxR;
+        ez = ac.z + (rz / rd) * maxR;
+      }
+
       const en = this.enemyManager.spawnEventEnemy(kind, ex, ez, true);
       if (en) r.enemyIds.push(en.id);
     });
@@ -159,7 +185,7 @@ export class DungeonSystem {
             : 'Reinforcements Emerging From Rift!',
           this.activeRift.def.color,
         );
-        this._spawnCurrentWave();
+        this._spawnCurrentWave(player);
       }
     }
   }

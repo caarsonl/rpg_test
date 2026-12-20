@@ -1,32 +1,32 @@
 import * as THREE from 'three';
 import { WAYPOINTS } from './data/GameData.js?v=5.1';
 import { SkyBackdrop } from './world/SkyBackdrop.js?v=5.2';
-import { Terrain } from './world/Terrain.js?v=5.2';
-import { InteractiveProps } from './world/InteractiveProps.js?v=5.1';
-import { LootDropManager } from './world/LootDropManager.js?v=5.1';
-import { Player } from './entities/Player.js?v=5.2';
-import { CompanionDrone } from './entities/CompanionDrone.js?v=5.2';
-import { EnemyManager } from './entities/EnemyManager.js?v=5.2';
-import { NpcManager } from './entities/NpcManager.js?v=5.2';
-import { AiRunnerManager } from './entities/AiRunnerManager.js?v=5.2';
+import { Terrain } from './world/Terrain.js?v=5.3';
+import { InteractiveProps } from './world/InteractiveProps.js?v=5.3';
+import { LootDropManager } from './world/LootDropManager.js?v=5.3';
+import { Player } from './entities/Player.js?v=5.3';
+import { CompanionDrone } from './entities/CompanionDrone.js?v=5.3';
+import { EnemyManager } from './entities/EnemyManager.js?v=5.3';
+import { NpcManager } from './entities/NpcManager.js?v=5.3';
+import { AiRunnerManager } from './entities/AiRunnerManager.js?v=5.3';
 import { InventorySystem } from './systems/InventorySystem.js?v=5.1';
 import { ProgressionSystem } from './systems/ProgressionSystem.js?v=5.1';
 import { QuestSystem } from './systems/QuestSystem.js?v=5.1';
-import { HarvestSystem } from './systems/HarvestSystem.js?v=5.2';
-import { WorldEventSystem } from './systems/WorldEventSystem.js?v=5.1';
-import { DungeonSystem } from './systems/DungeonSystem.js?v=5.1';
+import { HarvestSystem } from './systems/HarvestSystem.js?v=5.3';
+import { WorldEventSystem } from './systems/WorldEventSystem.js?v=5.3';
+import { DungeonSystem } from './systems/DungeonSystem.js?v=5.3';
 import { SaveSystem } from './systems/SaveSystem.js?v=5.1';
 import { SoundSynth } from './systems/SoundSynth.js?v=5.1';
 import { Hud } from './ui/Hud.js?v=5.2';
 import { Minimap } from './ui/Minimap.js?v=5.2';
-import { ModalUi } from './ui/ModalUi.js?v=5.2';
+import { ModalUi } from './ui/ModalUi.js?v=5.3';
 import { WorldMapUi } from './ui/WorldMapUi.js?v=5.1';
 import { ActivityFeedUi } from './ui/ActivityFeedUi.js?v=5.1';
-import { MainMenuUi } from './ui/MainMenuUi.js?v=5.2';
+import { MainMenuUi } from './ui/MainMenuUi.js?v=5.3';
 import { MobileControls } from './ui/MobileControls.js?v=5.1';
 import { setTextureAnisotropy, setTextureQuality } from './graphics/PbrTextures.js?v=5.2';
 import { PostProcessor } from './graphics/PostProcessor.js?v=5.2';
-import { VfxSystem } from './graphics/VfxSystem.js?v=5.2';
+import { VfxSystem } from './graphics/VfxSystem.js?v=5.3';
 import { GraphicsSettings } from './graphics/GraphicsSettings.js?v=5.2';
 
 const isMobile =
@@ -93,7 +93,7 @@ scene.add(sunLight.target);
 const rimLight = new THREE.DirectionalLight(0x88f572, 0.78);
 rimLight.position.set(-52, 30, 68);
 
-// Core v5.2 Single-Player MMORPG Systems
+// Core v5.3 Single-Player MMORPG Systems
 const sound = new SoundSynth();
 const hud = new Hud(camera);
 const minimap = new Minimap('minimap-canvas');
@@ -227,7 +227,7 @@ const mainMenuUi = new MainMenuUi(player, inventory, quests, progression, saveSy
 mainMenuUi.enemyManager = enemyManager;
 modalUi.mainMenuUi = mainMenuUi;
 
-activityFeed.push('WORLD', 'Isotope Basin v5.2 Online — Upgraded PBR Normal Maps, Dual Bloom & Adaptive Perf active!', '#9eff78');
+activityFeed.push('WORLD', 'Isotope Basin v5.3 Online — Precision Hitboxes, OBB Walls, LOS Raychecks & Arena Bounds active!', '#9eff78');
 activityFeed.push('RAD', 'Tip: Tap INV (I) to spend Stat Points, compare gear & drink 90s Buff Stims!', '#b8ff3d');
 
 function interactNearest() {
@@ -437,7 +437,7 @@ function animate() {
     // Perfect-Dodge Bullet-Time slows enemies while keeping player full-speed!
     const worldDt = dt * player.getTimeScale();
     enemyManager.update(worldDt, player, harvestSystem);
-    companionDrone.update(dt, elapsed, player, enemyManager.enemies);
+    companionDrone.update(dt, elapsed, player, enemyManager.enemies, interactiveProps);
     aiRunnerManager.update(dt, elapsed, player, enemyManager.enemies);
     interactiveProps.update(dt, elapsed, player, companionDrone.position);
     worldEvents.update(dt, elapsed, player);

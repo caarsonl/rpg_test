@@ -31,9 +31,11 @@ export class LootDropManager {
     const col = new THREE.Color(colorHex);
     const beamH = rarity === 'legendary' ? 7.2 : rarity === 'epic' ? 5.2 : rarity === 'rare' ? 3.8 : 2.6;
 
+    const safePos = new THREE.Vector3(pos.x, 0, pos.z);
+    this.terrain.resolveObstacles(safePos, 0.5);
     const group = new THREE.Group();
-    const y = this.terrain.getHeight(pos.x, pos.z);
-    group.position.set(pos.x, y, pos.z);
+    const y = this.terrain.getHeight(safePos.x, safePos.z);
+    group.position.set(safePos.x, y, safePos.z);
 
     const coreMat = new THREE.MeshStandardMaterial({
       color: col,
@@ -83,7 +85,7 @@ export class LootDropManager {
       core,
       ring,
       beam,
-      position: new THREE.Vector3(pos.x, y, pos.z),
+      position: new THREE.Vector3(safePos.x, y, safePos.z),
       life: 95,
       age: 0,
     };
@@ -221,7 +223,9 @@ export class LootDropManager {
       d.ring.scale.setScalar(1 + Math.sin(elapsed * 4 + i) * 0.12);
 
       if (!player.isDead && !player.uiModalOpen && d.age > 0.35) {
-        const dist = d.position.distanceTo(player.position);
+        const dist = Math.hypot(d.position.x - player.position.x, d.position.z - player.position.z);
+        if (dist >= bestD && dist >= 2.65) continue;
+        if (!this.terrain.hasLineOfSight(d.position, player.position, 0.12)) continue;
         // Smooth auto-pickup when running right over the loot beam!
         if (dist < 2.65) {
           this.collectDrop(d, player);

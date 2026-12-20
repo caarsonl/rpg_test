@@ -218,6 +218,7 @@ export class Terrain {
     const flatAshSouth = THREE.MathUtils.smoothstep(Math.hypot(x - 14, z - 145), 22, 36);
 
     const flatMask = flatSanctuary * flatBunker * flatCaldera * flatRuins * flatReactor * flatAshSouth;
+    const townFlatMask = flatSanctuary * flatBunker * flatCaldera;
 
     const rolling =
       (Math.sin(x * 0.022) * Math.cos(z * 0.021) * 4.2 +
@@ -225,15 +226,23 @@ export class Terrain {
         Math.cos(x * 0.11 - z * 0.09) * 0.35) *
       flatMask;
 
-    const northRidge = THREE.MathUtils.smoothstep(-z, 130, 210) * 3.8;
+    const northRidge = THREE.MathUtils.smoothstep(-z, 130, 210) * 3.8 * flatMask;
 
-    // Sunken radioactive craters
+    // Sunken radioactive craters (suppressed inside flat safe plazas & Caldera arena)
     let crater = 0;
     for (const rz of this.radZones) {
       const d = Math.hypot(x - rz.x, z - rz.z);
       if (d < rz.radius * 1.25) {
-        crater -= 2.1 * Math.cos((d / (rz.radius * 1.25)) * (Math.PI / 2));
+        crater -= 2.1 * Math.cos((d / (rz.radius * 1.25)) * (Math.PI / 2)) * townFlatMask;
       }
+    }
+
+    // Match flat elevated floor top heights (plaza cylinder top = +0.22, caldera floor top = +0.35)
+    if (Math.hypot(x, z) < 21 || Math.hypot(x + 16, z + 138) < 19) {
+      return 0.22;
+    }
+    if (Math.hypot(x, z + 212) < 24) {
+      return 0.35;
     }
 
     return rolling + northRidge + crater;
@@ -243,7 +252,7 @@ export class Terrain {
     for (const sz of this.safeZones) {
       const dx = pos.x - sz.x;
       const dz = pos.z - sz.z;
-      if (dx * dx + dz * dz <= (sz.radius - 0.5) * (sz.radius - 0.5)) return true;
+      if (dx * dx + dz * dz <= sz.radius * sz.radius) return true;
     }
     return false;
   }
@@ -284,10 +293,14 @@ export class Terrain {
     this.circleObstacles.push({ x, z, r });
   }
 
-  _addBoxObstacle(x, z, hx, hz, mapColor = null) {
-    this.boxObstacles.push({ x, z, hx, hz });
+  _addBoxObstacle(x, z, hx, hz, mapColor = null, rotY = 0) {
+    const cos = Math.cos(rotY);
+    const sin = Math.sin(rotY);
+    this.boxObstacles.push({ x, z, hx, hz, rotY, cos, sin });
     if (mapColor) {
-      this.mapBuildings.push({ x, z, w: hx * 2, d: hz * 2, color: mapColor });
+      const aabbW = (hx * Math.abs(cos) + hz * Math.abs(sin)) * 2;
+      const aabbD = (hx * Math.abs(sin) + hz * Math.abs(cos)) * 2;
+      this.mapBuildings.push({ x, z, w: aabbW, d: aabbD, color: mapColor });
     }
   }
 
@@ -445,11 +458,7 @@ export class Terrain {
     }
 
     this.staticRoot.add(g);
-    const cos = Math.abs(Math.cos(rotY));
-    const sin = Math.abs(Math.sin(rotY));
-    const hx = (w * cos + d * sin) * 0.5 + 0.35;
-    const hz = (w * sin + d * cos) * 0.5 + 0.35;
-    this._addBoxObstacle(x, z, hx, hz, '#7ba49c');
+    this._addBoxObstacle(x, z, w * 0.5 + 0.15, d * 0.5 + 0.15, '#7ba49c', rotY);
   }
 
   _buildSafePerimeter(cx, cz, radius, hasSouthGate = true) {
@@ -466,7 +475,8 @@ export class Terrain {
         metalness: 0.05,
       }),
     );
-    const baseY = this.getHeight(cx, cz);
+    // Cylinder height=0.32 -> top face sits exactly at y=0.22 matching getHeight()
+    const baseY = 0;
     plaza.position.set(cx, baseY + 0.06, cz);
     plaza.receiveShadow = true;
     this.scene.add(plaza);
@@ -479,7 +489,7 @@ export class Terrain {
     });
     const outerRing = new THREE.Mesh(new THREE.RingGeometry(radius - 0.65, radius, 48), ringGlowMat);
     outerRing.rotation.x = -Math.PI / 2;
-    outerRing.position.set(cx, baseY + 0.26, cz);
+    outerRing.position.set(cx, baseY + 0.24, cz);
     this.scene.add(outerRing);
 
     // Translucent perimeter energy shield with open gate archways
@@ -533,15 +543,11 @@ export class Terrain {
       wall.receiveShadow = true;
       this.staticRoot.add(wall);
 
-      // 3 overlapping tangent colliders so nothing can slip through wall corners
-      const tx = Math.cos(a);
-      const tz = -Math.sin(a);
-      for (const off of [-2.4, 0, 2.4]) {
-        this._addCircleObstacle(wx + tx * off, wz + tz * off, 1.45);
-      }
+      // Exact OBB collider matching wall dimensions (6.8 × 1.3)
+      this._addBoxObstacle(wx, wz, 3.4, 0.65, null, a);
     }
 
-    // Glowing archway gates at N, S, E, W
+    // Glowing archway gates at N, S, E, W (with solid post colliders)
     const gates = [
       { x: cx, z: cz - radius, rotY: 0 },
       { x: cx + radius, z: cz, rotY: Math.PI / 2 },
@@ -553,11 +559,15 @@ export class Terrain {
       const arch = new THREE.Group();
       arch.position.set(g.x, gy, g.z);
       arch.rotation.y = g.rotY;
+      const gCos = Math.cos(g.rotY);
+      const gSin = Math.sin(g.rotY);
       for (const sx of [-3.6, 3.6]) {
         const post = new THREE.Mesh(new THREE.BoxGeometry(1.1, 5.2, 1.1), pillarMat);
         post.position.set(sx, 2.6, 0);
         post.castShadow = true;
         arch.add(post);
+        // Transform local post offset (sx, 0) into world space
+        this._addBoxObstacle(g.x + sx * gCos, g.z - sx * gSin, 0.55, 0.55, null, g.rotY);
       }
       const beam = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.75, 1.25), pillarMat);
       beam.position.set(0, 5.2, 0);
@@ -708,6 +718,15 @@ export class Terrain {
     domeRing.position.set(rx, ry + 1.8, rz);
     this.staticRoot.add(domeRing);
 
+    // Add solid perimeter wall segments matching domeRing (leaving wide cardinal breaches for entry/exit)
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      if (i % 3 === 0) continue; // N, S, E, W doorway gaps
+      const dx = rx + Math.cos(a) * 11.2;
+      const dz = rz + Math.sin(a) * 11.2;
+      this._addBoxObstacle(dx, dz, 0.75, 2.35, null, -a);
+    }
+
     // Towering Cherenkov meltdown beam piercing the sky (landmark visible from afar!)
     const coreBeam = new THREE.Mesh(
       new THREE.CylinderGeometry(1.6, 3.2, 68, 12, 1, true),
@@ -768,12 +787,14 @@ export class Terrain {
           spire.position.set(cx, cy + 1.5, cz);
           spire.rotation.z = (i - 2) * 0.14;
           this.staticRoot.add(spire);
+          this._addCircleObstacle(cx, cz, 0.85);
         } else {
           const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.35, 8), drumMat);
           drum.position.set(cx, cy + 0.55, cz);
           drum.rotation.z = 1.25;
           drum.rotation.y = a;
           this.staticRoot.add(drum);
+          this._addCircleObstacle(cx, cz, 0.55);
         }
       }
 
@@ -833,11 +854,12 @@ export class Terrain {
     deck.receiveShadow = true;
     this.staticRoot.add(deck);
 
-    // Collapsed ramp section
+    // Collapsed ramp section (solid lower-end blocker)
     const ramp = new THREE.Mesh(new THREE.BoxGeometry(16, 1.1, 7.6), concreteMat);
     ramp.position.set(-59, 3.6, 32);
     ramp.rotation.z = -0.42;
     this.staticRoot.add(ramp);
+    this._addBoxObstacle(-55.5, 32, 4.2, 3.8, null);
 
     // Ruined concrete high-rises
     const ruins = [
@@ -857,10 +879,10 @@ export class Terrain {
       const cap = new THREE.Mesh(new THREE.BoxGeometry(r.w + 0.6, 0.5, r.d + 0.6), darkSteelMat);
       cap.position.set(r.x, y + r.h - 0.3, r.z);
       this.staticRoot.add(cap);
-      this._addBoxObstacle(r.x, r.z, r.w * 0.5 + 0.35, r.d * 0.5 + 0.35, '#6b6f6a');
+      this._addBoxObstacle(r.x, r.z, r.w * 0.5 + 0.15, r.d * 0.5 + 0.15, '#6b6f6a');
     }
 
-    // Shipping container camps
+    // Shipping container camps (exact rotated OBBs)
     const containers = [
       { x: -82, z: 12, rot: 0.25, mat: rustMat },
       { x: -92, z: 44, rot: -0.4, mat: tealMat },
@@ -874,11 +896,7 @@ export class Terrain {
       box.rotation.y = c.rot;
       box.castShadow = true;
       this.staticRoot.add(box);
-      const cosR = Math.abs(Math.cos(c.rot));
-      const sinR = Math.abs(Math.sin(c.rot));
-      const hx = 3.4 * cosR + 1.45 * sinR;
-      const hz = 3.4 * sinR + 1.45 * cosR;
-      this._addBoxObstacle(c.x, c.z, hx, hz, '#875743');
+      this._addBoxObstacle(c.x, c.z, 3.4, 1.45, '#875743', c.rot);
     }
   }
 
@@ -903,24 +921,25 @@ export class Terrain {
     wing1.rotation.z = -0.22;
     wing1.rotation.y = 0.3;
     this.staticRoot.add(wing1);
+    this._addBoxObstacle(cx + 12, cz + 4, 8.0, 2.6, null, 0.3);
 
     const core = new THREE.Mesh(new THREE.SphereGeometry(1.6, 10, 10), glowMat);
     core.position.set(cx - 2, cy + 3.5, cz - 1);
     this.staticRoot.add(core);
-    this._addCircleObstacle(cx, cz, 5.2);
+    this._addCircleObstacle(cx, cz, 6.8);
     this.mapBuildings.push({ x: cx, z: cz, w: 14, d: 14, color: '#c4864b' });
   }
 
   _buildBossCaldera() {
     const cx = 0;
     const cz = -212;
-    const cy = this.getHeight(cx, cz);
 
+    // Cylinder height=0.5 -> top face sits exactly at y=0.35 matching getHeight()
     const floor = new THREE.Mesh(
       new THREE.CylinderGeometry(28, 30, 0.5, 32),
       new THREE.MeshStandardMaterial({ map: this.concretePbr.map, normalMap: this.concretePbr.normalMap, roughnessMap: this.concretePbr.roughnessMap, color: 0x523f64, roughness: 0.82, metalness: 0.16 }),
     );
-    floor.position.set(cx, cy + 0.1, cz);
+    floor.position.set(cx, 0.10, cz);
     floor.receiveShadow = true;
     this.scene.add(floor);
 
@@ -991,7 +1010,7 @@ export class Terrain {
       rock.rotation.set(i * 0.4, i * 0.7, 0);
       rock.castShadow = true;
       this.staticRoot.add(rock);
-      this._addCircleObstacle(bx, bz, rad * 0.95);
+      this._addCircleObstacle(bx, bz, rad * 1.15);
     }
 
     for (let i = 0; i < 44; i++) {
@@ -1025,6 +1044,7 @@ export class Terrain {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 2.8, 8), baseMat);
       post.position.y = 1.5;
       group.add(post);
+      this._addCircleObstacle(wp.x, wp.z, 0.48);
 
       const crystalMat = new THREE.MeshStandardMaterial({
         color: wp.unlockedByDefault ? 0x68fff0 : 0xffaa44,
@@ -1190,6 +1210,7 @@ export class Terrain {
       board.rotation.z = (sc.x % 2 === 0 ? 1 : -1) * 0.06;
       board.castShadow = true;
       this.staticRoot.add(board);
+      this._addCircleObstacle(sc.x, sc.z, 0.22);
     }
 
     // 2. Glowing Radioactive Sludge River flowing from Meltdown Reactor -> Isotope Crater
@@ -1379,7 +1400,7 @@ export class Terrain {
     let best = null;
     let bestD = 4.2;
     for (const p of this.riftPortals) {
-      const d = p.position.distanceTo(playerPos);
+      const d = Math.hypot(p.position.x - playerPos.x, p.position.z - playerPos.z);
       if (d < bestD) {
         bestD = d;
         best = p;
@@ -1388,9 +1409,26 @@ export class Terrain {
     return best;
   }
 
+  hasLineOfSight(a, b, pad = 0.12) {
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.6) return true;
+    const step = 0.45;
+    const steps = Math.floor(dist / step);
+    for (let i = 1; i < steps; i++) {
+      const t = (i * step) / dist;
+      if (this.isPointBlocked(a.x + dx * t, a.z + dz * t, pad)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   isPointBlocked(x, z, radius = 0.3) {
     if (z > 290) {
-      return Math.hypot(x - this.riftArenaCenter.x, z - this.riftArenaCenter.z) > this.riftArenaRadius - radius;
+      const innerWall = this.riftArenaRadius - 0.85;
+      return Math.hypot(x - this.riftArenaCenter.x, z - this.riftArenaCenter.z) > innerWall - radius;
     }
     if (Math.hypot(x, z) > this.worldRadius - radius) return true;
     for (const c of this.circleObstacles) {
@@ -1400,18 +1438,23 @@ export class Terrain {
       if (dx * dx + dz * dz < minD * minD) return true;
     }
     for (const b of this.boxObstacles) {
-      if (Math.abs(x - b.x) < b.hx + radius && Math.abs(z - b.z) < b.hz + radius) return true;
+      const dx = x - b.x;
+      const dz = z - b.z;
+      // Rotate world offset into box local space (inverse rotY)
+      const lx = b.rotY ? dx * b.cos - dz * b.sin : dx;
+      const lz = b.rotY ? dx * b.sin + dz * b.cos : dz;
+      if (Math.abs(lx) < b.hx + radius && Math.abs(lz) < b.hz + radius) return true;
     }
     return false;
   }
 
   resolveObstacles(pos, radius = 0.55) {
-    // Dedicated boundary clamp when inside the Instanced Raid Rift Arena
+    // Dedicated boundary clamp when inside the Instanced Raid Rift Arena (matches inner pillar core face 25.25)
     if (pos.z > 290) {
       const dx = pos.x - this.riftArenaCenter.x;
       const dz = pos.z - this.riftArenaCenter.z;
       const r = Math.hypot(dx, dz);
-      const maxR = this.riftArenaRadius - radius - 0.6;
+      const maxR = this.riftArenaRadius - 0.85 - radius;
       if (r > maxR && r > 0.001) {
         pos.x = this.riftArenaCenter.x + (dx / r) * maxR;
         pos.z = this.riftArenaCenter.z + (dz / r) * maxR;
@@ -1438,17 +1481,29 @@ export class Terrain {
     for (const b of this.boxObstacles) {
       const dx = pos.x - b.x;
       const dz = pos.z - b.z;
-      const ox = b.hx + radius - Math.abs(dx);
-      const oz = b.hz + radius - Math.abs(dz);
+      const lx = b.rotY ? dx * b.cos - dz * b.sin : dx;
+      const lz = b.rotY ? dx * b.sin + dz * b.cos : dz;
+      const ox = b.hx + radius - Math.abs(lx);
+      const oz = b.hz + radius - Math.abs(lz);
       if (ox > 0 && oz > 0) {
-        if (ox < oz) pos.x += dx >= 0 ? ox : -ox;
-        else pos.z += dz >= 0 ? oz : -oz;
+        let nlx = lx;
+        let nlz = lz;
+        if (ox < oz) nlx += lx >= 0 ? ox : -ox;
+        else nlz += lz >= 0 ? oz : -oz;
+        if (b.rotY) {
+          pos.x = b.x + nlx * b.cos + nlz * b.sin;
+          pos.z = b.z - nlx * b.sin + nlz * b.cos;
+        } else {
+          pos.x = b.x + nlx;
+          pos.z = b.z + nlz;
+        }
       }
     }
 
     const r = Math.hypot(pos.x, pos.z);
-    if (r > this.worldRadius - 2) {
-      const k = (this.worldRadius - 2) / r;
+    const maxWorldR = this.worldRadius - radius;
+    if (r > maxWorldR && r > 0.001) {
+      const k = maxWorldR / r;
       pos.x *= k;
       pos.z *= k;
     }

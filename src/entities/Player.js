@@ -362,14 +362,18 @@ export class Player {
   }
 
   cycleTargetLock() {
-    const list = (this._lastEnemies || []).filter(
-      (e) => !e.isDead && e.position.distanceTo(this.position) <= 28,
-    );
+    const list = (this._lastEnemies || []).filter((e) => {
+      if (e.isDead) return false;
+      return Math.hypot(e.position.x - this.position.x, e.position.z - this.position.z) <= 28;
+    });
     if (list.length === 0) {
       this.lockedEnemyId = null;
       return;
     }
-    list.sort((a, b) => a.position.distanceTo(this.position) - b.position.distanceTo(this.position));
+    list.sort((a, b) =>
+      Math.hypot(a.position.x - this.position.x, a.position.z - this.position.z) -
+      Math.hypot(b.position.x - this.position.x, b.position.z - this.position.z),
+    );
     const curIdx = list.findIndex((e) => e.id === this.lockedEnemyId);
     const next = list[(curIdx + 1) % list.length];
     this.lockedEnemyId = next.id;
@@ -384,15 +388,21 @@ export class Player {
     const list = this._lastEnemies || [];
     if (this.lockedEnemyId) {
       const locked = list.find((e) => e.id === this.lockedEnemyId && !e.isDead);
-      if (locked && locked.position.distanceTo(this.position) <= maxRange + 6) return locked;
+      if (
+        locked &&
+        Math.hypot(locked.position.x - this.position.x, locked.position.z - this.position.z) <= maxRange + 6 &&
+        this.terrain.hasLineOfSight(this.position, locked.position, 0.12)
+      ) {
+        return locked;
+      }
       this.lockedEnemyId = null;
     }
     let best = null;
     let bestDist = maxRange;
     for (const e of list) {
       if (e.isDead) continue;
-      const d = e.position.distanceTo(this.position);
-      if (d < bestDist) {
+      const d = Math.hypot(e.position.x - this.position.x, e.position.z - this.position.z);
+      if (d < bestDist && this.terrain.hasLineOfSight(this.position, e.position, 0.12)) {
         bestDist = d;
         best = e;
       }
@@ -563,11 +573,14 @@ export class Player {
     this.vfx?.spawnDust(this.position, 8, 0x8ea6a0);
     this.sound.playDodge();
 
-    // Check if dodging right as a nearby enemy is winding up or lunging -> PERFECT DODGE SLOW-MO!
+    // Check if dodging right as a nearby enemy is threatening within its actual reach & LOS -> PERFECT DODGE!
     for (const e of this._lastEnemies || []) {
       if (e.isDead) continue;
       const threatening = e.state === 'WINDUP' || e.state === 'LUNGE' || e.state === 'BOSS_SLAM_TELEGRAPH';
-      if (threatening && e.position.distanceTo(this.position) < (e.isBoss ? 11 : 7.5)) {
+      if (!threatening || e.isRanged) continue;
+      const d = Math.hypot(e.position.x - this.position.x, e.position.z - this.position.z);
+      const threatR = e.state === 'BOSS_SLAM_TELEGRAPH' ? 9.4 : (e.radius || 0.9) + 4.8;
+      if (d < threatR && this.terrain.hasLineOfSight(this.position, e.position, 0.12)) {
         this._triggerPerfectDodge();
         break;
       }
@@ -654,7 +667,9 @@ export class Player {
 
     const target = this._findAimTarget(14);
     if (target) {
-      this.dashDir.copy(target.position).sub(this.position).setY(0).normalize();
+      this.dashDir.copy(target.position).sub(this.position).setY(0);
+      if (this.dashDir.lengthSq() > 0.0001) this.dashDir.normalize();
+      else this.dashDir.set(Math.sin(this.facingYaw), 0, Math.cos(this.facingYaw));
     } else {
       const move = this._getMoveInputVector();
       if (move.lengthSq() > 0.05) this.dashDir.copy(move).normalize();
@@ -700,9 +715,12 @@ export class Player {
       this.hud.spawnFloatingText(this.position.clone().add(new THREE.Vector3(0, 2.4, 0)), 'RAD-NOVA!', '#7eff9e');
     }
 
+    const hitR = this.novaOvercharged ? 10.5 : 7.2;
     this.novaTimer = 0.45;
     this.novaPendingHit = true;
-    this.vfx?.spawnSurgeBurst(this.position);
+    this.novaHitIds = new Set();
+    this.novaBarrelHit = false;
+    this.vfx?.spawnSurgeBurst(this.position, hitR - 0.35);
     this.vfx?.addCameraShake(this.novaOvercharged ? 0.34 : 0.2);
     this.sound.playSurge();
     return true;
@@ -730,7 +748,9 @@ export class Player {
     const target = this._findAimTarget(28);
     let dir;
     if (target) {
-      dir = target.position.clone().sub(this.position).setY(0).normalize();
+      dir = target.position.clone().sub(this.position).setY(0);
+      if (dir.lengthSq() > 0.0001) dir.normalize();
+      else dir.set(Math.sin(this.facingYaw), 0, Math.cos(this.facingYaw));
     } else {
       dir = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw)).normalize();
     }
@@ -811,7 +831,8 @@ export class Player {
     let jumps = 0;
     for (const other of enemies) {
       if (other.isDead || other.id === hitEnemy.id) continue;
-      if (other.position.distanceTo(hitEnemy.position) <= 9.5) {
+      const d = Math.hypot(other.position.x - hitEnemy.position.x, other.position.z - hitEnemy.position.z);
+      if (d <= 9.5 && this.terrain.hasLineOfSight(hitEnemy.position, other.position, 0.12)) {
         const arcDmg = Math.max(8, Math.round(baseDmg * 0.45));
         other.takeDamage(arcDmg, hitEnemy.position, 0.35, false);
         const pos = other.position.clone().add(new THREE.Vector3(0, 1.35, 0));
@@ -853,7 +874,9 @@ export class Player {
     );
 
     if (sourcePos) {
-      const push = this.position.clone().sub(sourcePos).setY(0).normalize();
+      const push = this.position.clone().sub(sourcePos).setY(0);
+      if (push.lengthSq() > 0.0001) push.normalize();
+      else push.set(-Math.sin(this.facingYaw), 0, -Math.cos(this.facingYaw));
       this.position.addScaledVector(push, 0.8);
       this.terrain.resolveObstacles(this.position, 0.58);
       this.position.y = this.terrain.getHeight(this.position.x, this.position.z);
@@ -946,28 +969,39 @@ export class Player {
     if (!this.isDead) {
       if (this.dashTimer > 0) {
         this.dashTimer = Math.max(0, this.dashTimer - dt);
-        this.position.addScaledVector(this.dashDir, 34 * dt);
-        this.vfx?.spawnDodgeTrail(this.position, this.dashOvercharged ? 0xa8ff4a : 0x68fff0);
-
-        // Slash all enemies and exploding barrels along the dash path
+        const totalDist = 34 * dt;
+        const steps = Math.max(1, Math.ceil(totalDist / 0.45));
+        const stepDist = totalDist / steps;
         const hitRad = this.dashOvercharged ? 3.8 : 3.0;
-        for (const enemy of enemies) {
-          if (enemy.isDead || this.dashHitIds.has(enemy.id)) continue;
-          if (enemy.position.distanceTo(this.position) <= hitRad + (enemy.radius || 0.7)) {
-            const mult = this.dashOvercharged ? 2.55 : 1.85;
-            const { total, isCrit } = this._rollDamage(this.stats.atk * mult, true);
-            enemy.takeDamage(total, this.position, 1.8, isCrit);
-            this._applyLifesteal(total);
-            this._triggerChainLightning(enemy, total, enemies);
-            this.vfx?.spawnHitSparks(enemy.position.clone().add(new THREE.Vector3(0, 1.2, 0)), this.dashOvercharged ? 0xa8ff4a : 0x68fff0, true);
-            this.sound.playHit(true);
-            this.dashHitIds.add(enemy.id);
+        for (let s = 0; s < steps; s++) {
+          this.position.addScaledVector(this.dashDir, stepDist);
+          this.terrain.resolveObstacles(this.position, 0.58);
+          this.position.y = this.terrain.getHeight(this.position.x, this.position.z);
+          for (const enemy of enemies) {
+            if (enemy.isDead || this.dashHitIds.has(enemy.id)) continue;
+            const d = Math.hypot(enemy.position.x - this.position.x, enemy.position.z - this.position.z);
+            if (d <= hitRad + (enemy.radius || 0.7) && this.terrain.hasLineOfSight(this.position, enemy.position, 0.12)) {
+              const mult = this.dashOvercharged ? 2.55 : 1.85;
+              const { total, isCrit } = this._rollDamage(this.stats.atk * mult, true);
+              enemy.takeDamage(total, this.position, 1.8, isCrit);
+              this._applyLifesteal(total);
+              this._triggerChainLightning(enemy, total, enemies);
+              this.vfx?.spawnHitSparks(enemy.position.clone().add(new THREE.Vector3(0, 1.2, 0)), this.dashOvercharged ? 0xa8ff4a : 0x68fff0, true);
+              this.sound.playHit(true);
+              this.dashHitIds.add(enemy.id);
+            }
           }
+          this.interactiveProps?.checkBarrelHit(this.position, hitRad, enemies, this);
         }
-        this.interactiveProps?.checkBarrelHit(this.position, hitRad, enemies, this);
+        this.vfx?.spawnDodgeTrail(this.position, this.dashOvercharged ? 0xa8ff4a : 0x68fff0);
       } else if (this.dodgeTimer > 0) {
         this.dodgeTimer = Math.max(0, this.dodgeTimer - dt);
-        this.position.addScaledVector(this.dodgeDir, 15.5 * dt);
+        const totalDist = 15.5 * dt;
+        const steps = Math.max(1, Math.ceil(totalDist / 0.45));
+        for (let s = 0; s < steps; s++) {
+          this.position.addScaledVector(this.dodgeDir, totalDist / steps);
+          this.terrain.resolveObstacles(this.position, 0.58);
+        }
         const rollProgress = 1 - this.dodgeTimer / this.dodgeDuration;
         this.meshParts.rig.rotation.x = rollProgress * Math.PI * 2;
         rollArcY = Math.sin(rollProgress * Math.PI) * 1.15;
@@ -986,7 +1020,13 @@ export class Player {
           const styleDef = this.progression?.getWeaponStyleDef();
           const atkSlow = styleDef?.id === 'twin_blades' ? 0.72 : 0.52;
           const speed = this.attackTimer > 0 ? baseSpd * atkSlow : baseSpd;
-          this.position.addScaledVector(moveDir, speed * dt);
+          const colRad = this.isMounted ? 0.95 : 0.58;
+          const moveDist = speed * dt;
+          const steps = Math.max(1, Math.ceil(moveDist / 0.48));
+          for (let s = 0; s < steps; s++) {
+            this.position.addScaledVector(moveDir, moveDist / steps);
+            this.terrain.resolveObstacles(this.position, colRad);
+          }
 
           const targetYaw = Math.atan2(moveDir.x, moveDir.z);
           let diff = targetYaw - this.facingYaw;
@@ -1010,7 +1050,7 @@ export class Player {
       );
     }
 
-    this.terrain.resolveObstacles(this.position, 0.58);
+    this.terrain.resolveObstacles(this.position, this.isMounted ? 0.95 : 0.58);
     this.position.y = this.terrain.getHeight(this.position.x, this.position.z);
     this.mesh.position.copy(this.position);
     this.mesh.rotation.y = this.facingYaw;
@@ -1077,24 +1117,34 @@ export class Player {
         this.meshParts.weaponPivot.rotation.y = -2.2 + t * 5.2;
         this.meshParts.slashArc.scale.setScalar(styleDef?.id === 'greatsword' ? 1.5 : 1.28);
       } else {
+        const isVanguard = this.progression?.classId === 'vanguard';
+        const baseReach = (isFinisher ? 4.2 : 3.5) + (styleDef?.reachBonus || 0) + (isVanguard ? 0.55 : 0);
+        // Scale visual slashArc directly from baseReach so ring outer edge matches hit reach (ring outer=2.55, offset=0.35)
+        this.meshParts.slashArc.scale.setScalar(Math.max(0.8, (baseReach - 0.35) / 2.55));
         this.meshParts.weaponPivot.rotation.y = dirSign * (-1.35 + t * 2.75);
-        this.meshParts.slashArc.scale.setScalar(styleDef?.id === 'greatsword' ? 1.2 : 0.98);
       }
       this.meshParts.slashArc.material.opacity = Math.sin(t * Math.PI) * 0.86;
       this.meshParts.slashArc.rotation.z = dirSign * (t - 0.5);
 
-      if (t > 0.22) {
+      if (t > 0.22 && t < 0.72) {
         const forward = new THREE.Vector3(Math.sin(this.facingYaw), 0, Math.cos(this.facingYaw));
         const isVanguard = this.progression?.classId === 'vanguard';
         const baseReach = (isFinisher ? 4.2 : 3.5) + (styleDef?.reachBonus || 0) + (isVanguard ? 0.55 : 0);
-        const arcDotMin = isFinisher ? -0.45 : 0.0;
+        const arcDotMin = isFinisher ? -0.25 : 0.05;
 
         for (const enemy of enemies) {
           if (enemy.isDead || this.hitEnemyIds.has(enemy.id)) continue;
-          const toEnemy = enemy.position.clone().sub(this.position).setY(0);
-          const dist = toEnemy.length();
-          const hitReach = baseReach + (enemy.radius || 0.7);
-          if (dist < hitReach && (dist < 1.55 || toEnemy.normalize().dot(forward) > arcDotMin)) {
+          const dx = enemy.position.x - this.position.x;
+          const dz = enemy.position.z - this.position.z;
+          const dist = Math.hypot(dx, dz);
+          const eRad = enemy.radius || 0.7;
+          const hitReach = baseReach + eRad;
+          const dot = dist > 0.001 ? (dx * forward.x + dz * forward.z) / dist : 1;
+          if (
+            dist < hitReach &&
+            (dist < 0.75 + eRad || dot > arcDotMin) &&
+            this.terrain.hasLineOfSight(this.position, enemy.position, 0.12)
+          ) {
             const comboMult = isFinisher ? 1.62 : this.comboStep >= 2 ? 1.18 : 1.0;
             const { total, isCrit } = this._rollDamage(this.stats.atk * comboMult, false);
             const kb = styleDef?.id === 'greatsword' ? (isFinisher ? 2.6 : 1.45) : (isFinisher ? 1.8 : 0.9);
@@ -1111,9 +1161,9 @@ export class Player {
             this.hitEnemyIds.add(enemy.id);
           }
         }
-        // Check exploding rad barrels in front of melee swing
-        const strikePt = this.position.clone().addScaledVector(forward, 2.2);
-        this.interactiveProps?.checkBarrelHit(strikePt, 2.2, enemies, this);
+        // Check exploding rad barrels within actual weapon reach
+        const strikePt = this.position.clone().addScaledVector(forward, baseReach * 0.5);
+        this.interactiveProps?.checkBarrelHit(strikePt, baseReach * 0.52, enemies, this);
       }
     } else {
       if (this.attackTimer > 0) this.attackTimer = Math.max(0, this.attackTimer - dt);
@@ -1121,46 +1171,61 @@ export class Player {
       this.meshParts.slashArc.material.opacity = 0;
     }
 
-    // Update Piercing Arc Railgun & Isotope Pulse Rifle Bolts
+    // Update Piercing Arc Railgun & Isotope Pulse Rifle Bolts (swept ray-march, WALL CHECK FIRST!)
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i];
       b.life -= dt;
       const spd = b.isPrimaryRifle ? 36 : b.supercharged ? 38 : 32;
-      b.mesh.position.addScaledVector(b.dir, spd * dt);
-      b.mesh.position.y = this.terrain.getHeight(b.mesh.position.x, b.mesh.position.z) + 1.3;
-      this.vfx?.spawnBoltTrail(b.mesh.position, b.isPrimaryRifle ? 0xa8ff4a : b.supercharged ? 0xa8ff4a : 0x7effe0);
+      const boltHitPad = b.supercharged ? 0.48 : b.isPrimaryRifle ? 0.28 : 0.34;
+      const wallRad = b.supercharged ? 0.28 : 0.20;
+      const stepTotal = spd * dt;
+      const steps = Math.max(1, Math.ceil(stepTotal / 0.42));
+      const stepDist = stepTotal / steps;
 
       let destroyed = false;
-      for (const enemy of enemies) {
-        if (enemy.isDead || b.hitIds.has(enemy.id)) continue;
-        const dx = b.mesh.position.x - enemy.position.x;
-        const dz = b.mesh.position.z - enemy.position.z;
-        const rad = (enemy.radius || 0.85) + (b.supercharged ? 0.95 : 0.72);
-        if (dx * dx + dz * dz < rad * rad) {
-          const baseAtk = b.isPrimaryRifle ? this.stats.atk : this.stats.rangedAtk;
-          const dmgMult = b.isPrimaryRifle ? 1.05 : b.supercharged ? 2.1 : 1.5;
-          const { total, isCrit } = this._rollDamage(baseAtk * dmgMult, !b.isPrimaryRifle);
-          enemy.takeDamage(total, this.position, b.isPrimaryRifle ? 0.45 : 0.75, isCrit);
-          this._applyLifesteal(total);
-          this._triggerChainLightning(enemy, total, enemies);
-          this.vfx?.spawnHitSparks(b.mesh.position, b.supercharged || b.isPrimaryRifle ? 0xa8ff4a : 0x7effe0, isCrit || b.supercharged);
-          this.sound.playHit(isCrit);
-          b.hitIds.add(enemy.id);
-          b.pierceLeft--;
-          if (b.pierceLeft <= 0) {
-            destroyed = true;
-            break;
+      for (let s = 0; s < steps && !destroyed; s++) {
+        b.mesh.position.addScaledVector(b.dir, stepDist);
+        b.mesh.position.y = this.terrain.getHeight(b.mesh.position.x, b.mesh.position.z) + 1.3;
+
+        // 1. Check solid walls/obstacles FIRST so bolts never hit enemies/barrels behind cover
+        if (this.terrain.isPointBlocked?.(b.mesh.position.x, b.mesh.position.z, wallRad)) {
+          this.vfx?.spawnHitSparks(b.mesh.position, 0x7effe0, false);
+          destroyed = true;
+          break;
+        }
+
+        // 2. Check enemies along swept segment
+        for (const enemy of enemies) {
+          if (enemy.isDead || b.hitIds.has(enemy.id)) continue;
+          const dx = b.mesh.position.x - enemy.position.x;
+          const dz = b.mesh.position.z - enemy.position.z;
+          const rad = (enemy.radius || 0.85) + boltHitPad;
+          if (dx * dx + dz * dz < rad * rad) {
+            const baseAtk = b.isPrimaryRifle ? this.stats.atk : this.stats.rangedAtk;
+            const dmgMult = b.isPrimaryRifle ? 1.05 : b.supercharged ? 2.1 : 1.5;
+            const { total, isCrit } = this._rollDamage(baseAtk * dmgMult, !b.isPrimaryRifle);
+            enemy.takeDamage(total, this.position, b.isPrimaryRifle ? 0.45 : 0.75, isCrit);
+            this._applyLifesteal(total);
+            this._triggerChainLightning(enemy, total, enemies);
+            this.vfx?.spawnHitSparks(b.mesh.position, b.supercharged || b.isPrimaryRifle ? 0xa8ff4a : 0x7effe0, isCrit || b.supercharged);
+            this.sound.playHit(isCrit);
+            b.hitIds.add(enemy.id);
+            b.pierceLeft--;
+            if (b.pierceLeft <= 0) {
+              destroyed = true;
+              break;
+            }
           }
+        }
+
+        // 3. Check exploding hazard barrels
+        if (!destroyed && this.interactiveProps?.checkBarrelHit(b.mesh.position, boltHitPad + 0.35, enemies, this)) {
+          destroyed = true;
         }
       }
 
-      if (this.interactiveProps?.checkBarrelHit(b.mesh.position, 0.9, enemies, this)) {
-        destroyed = true;
-      }
-
-      if (!destroyed && this.terrain.isPointBlocked?.(b.mesh.position.x, b.mesh.position.z, 0.25)) {
-        this.vfx?.spawnHitSparks(b.mesh.position, 0x7effe0, false);
-        destroyed = true;
+      if (!destroyed) {
+        this.vfx?.spawnBoltTrail(b.mesh.position, b.isPrimaryRifle ? 0xa8ff4a : b.supercharged ? 0xa8ff4a : 0x7effe0);
       }
 
       if (destroyed || b.life <= 0) {
@@ -1169,33 +1234,40 @@ export class Player {
       }
     }
 
-    // Rad-Nova AoE shockwave
+    // Rad-Nova AoE shockwave (visual ring outer edge exactly matches hitR, expands progressively!)
     if (this.novaTimer > 0) {
       this.novaTimer = Math.max(0, this.novaTimer - dt);
       const p = 1 - this.novaTimer / 0.45;
-      const maxScale = this.novaOvercharged ? 11.2 : 7.8;
+      const hitR = this.novaOvercharged ? 10.5 : 7.2;
+      const maxScale = hitR / 1.05 - 1;
       const scale = 1 + p * maxScale;
+      const curWaveR = scale * 1.05;
       this.novaRing.position.set(this.position.x, this.position.y + 0.35, this.position.z);
       this.novaRing.scale.set(scale, scale, 1);
       this.novaRing.material.color.setHex(this.novaOvercharged ? 0xc2ff3d : 0x7eff9e);
       this.novaRing.material.opacity = (1 - p) * 0.88;
 
       if (this.novaPendingHit) {
-        const hitR = this.novaOvercharged ? 10.5 : 7.2;
         const dmgMult = this.novaOvercharged ? 2.75 : 1.9;
+        if (!this.novaHitIds) this.novaHitIds = new Set();
         for (const enemy of enemies) {
-          if (enemy.isDead) continue;
-          if (enemy.position.distanceTo(this.position) <= hitR + (enemy.radius || 0.7)) {
+          if (enemy.isDead || this.novaHitIds.has(enemy.id)) continue;
+          const d = Math.hypot(enemy.position.x - this.position.x, enemy.position.z - this.position.z);
+          if (d <= curWaveR + (enemy.radius || 0.7) && this.terrain.hasLineOfSight(this.position, enemy.position, 0.12)) {
             const { total, isCrit } = this._rollDamage(this.stats.atk * dmgMult, true);
             enemy.takeDamage(total, this.position, 2.5, isCrit);
             this._applyLifesteal(total);
             this._triggerChainLightning(enemy, total, enemies);
             this.vfx?.spawnHitSparks(enemy.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x9cff57, true);
             this.sound.playHit(true);
+            this.novaHitIds.add(enemy.id);
           }
         }
-        this.interactiveProps?.checkBarrelHit(this.position, hitR, enemies, this);
-        this.novaPendingHit = false;
+        if (!this.novaBarrelHit) {
+          this.interactiveProps?.checkBarrelHit(this.position, curWaveR, enemies, this);
+          if (p >= 0.99) this.novaBarrelHit = true;
+        }
+        if (p >= 0.99) this.novaPendingHit = false;
       }
     } else {
       this.novaRing.material.opacity = 0;
