@@ -1,33 +1,33 @@
 import * as THREE from 'three';
-import { WAYPOINTS } from './data/GameData.js?v=5.0';
-import { SkyBackdrop } from './world/SkyBackdrop.js';
-import { Terrain } from './world/Terrain.js?v=4.1';
-import { InteractiveProps } from './world/InteractiveProps.js?v=4.1';
-import { LootDropManager } from './world/LootDropManager.js?v=5.0';
-import { Player } from './entities/Player.js?v=5.0';
-import { CompanionDrone } from './entities/CompanionDrone.js';
-import { EnemyManager } from './entities/EnemyManager.js?v=5.0';
-import { NpcManager } from './entities/NpcManager.js';
-import { AiRunnerManager } from './entities/AiRunnerManager.js';
-import { InventorySystem } from './systems/InventorySystem.js?v=5.0';
-import { ProgressionSystem } from './systems/ProgressionSystem.js?v=5.0';
-import { QuestSystem } from './systems/QuestSystem.js';
-import { HarvestSystem } from './systems/HarvestSystem.js';
-import { WorldEventSystem } from './systems/WorldEventSystem.js';
-import { DungeonSystem } from './systems/DungeonSystem.js';
-import { SaveSystem } from './systems/SaveSystem.js?v=5.0';
-import { SoundSynth } from './systems/SoundSynth.js';
-import { Hud } from './ui/Hud.js?v=5.0';
-import { Minimap } from './ui/Minimap.js?v=5.0';
-import { ModalUi } from './ui/ModalUi.js?v=5.0';
-import { WorldMapUi } from './ui/WorldMapUi.js';
-import { ActivityFeedUi } from './ui/ActivityFeedUi.js';
-import { MainMenuUi } from './ui/MainMenuUi.js?v=5.0';
-import { MobileControls } from './ui/MobileControls.js?v=5.0';
+import { WAYPOINTS } from './data/GameData.js?v=5.1';
+import { SkyBackdrop } from './world/SkyBackdrop.js?v=5.1';
+import { Terrain } from './world/Terrain.js?v=5.1';
+import { InteractiveProps } from './world/InteractiveProps.js?v=5.1';
+import { LootDropManager } from './world/LootDropManager.js?v=5.1';
+import { Player } from './entities/Player.js?v=5.1';
+import { CompanionDrone } from './entities/CompanionDrone.js?v=5.1';
+import { EnemyManager } from './entities/EnemyManager.js?v=5.1';
+import { NpcManager } from './entities/NpcManager.js?v=5.1';
+import { AiRunnerManager } from './entities/AiRunnerManager.js?v=5.1';
+import { InventorySystem } from './systems/InventorySystem.js?v=5.1';
+import { ProgressionSystem } from './systems/ProgressionSystem.js?v=5.1';
+import { QuestSystem } from './systems/QuestSystem.js?v=5.1';
+import { HarvestSystem } from './systems/HarvestSystem.js?v=5.1';
+import { WorldEventSystem } from './systems/WorldEventSystem.js?v=5.1';
+import { DungeonSystem } from './systems/DungeonSystem.js?v=5.1';
+import { SaveSystem } from './systems/SaveSystem.js?v=5.1';
+import { SoundSynth } from './systems/SoundSynth.js?v=5.1';
+import { Hud } from './ui/Hud.js?v=5.1';
+import { Minimap } from './ui/Minimap.js?v=5.1';
+import { ModalUi } from './ui/ModalUi.js?v=5.1';
+import { WorldMapUi } from './ui/WorldMapUi.js?v=5.1';
+import { ActivityFeedUi } from './ui/ActivityFeedUi.js?v=5.1';
+import { MainMenuUi } from './ui/MainMenuUi.js?v=5.1';
+import { MobileControls } from './ui/MobileControls.js?v=5.1';
 import { setTextureAnisotropy } from './graphics/PbrTextures.js';
-import { PostProcessor } from './graphics/PostProcessor.js';
-import { VfxSystem } from './graphics/VfxSystem.js?v=4.1';
-import { GraphicsSettings } from './graphics/GraphicsSettings.js';
+import { PostProcessor } from './graphics/PostProcessor.js?v=5.1';
+import { VfxSystem } from './graphics/VfxSystem.js?v=5.1';
+import { GraphicsSettings } from './graphics/GraphicsSettings.js?v=5.1';
 
 const isMobile =
   window.matchMedia('(pointer: coarse)').matches ||
@@ -106,7 +106,7 @@ progression.attach(player, quests);
 const interactiveProps = new InteractiveProps(scene, terrain, sound, hud, inventory, progression, vfx);
 player.interactiveProps = interactiveProps;
 
-const companionDrone = new CompanionDrone(scene, terrain, sound, vfx);
+const companionDrone = new CompanionDrone(scene, terrain, sound, vfx, progression);
 const harvestSystem = new HarvestSystem(scene, terrain, sound, hud, inventory, quests, vfx);
 const npcManager = new NpcManager(scene, terrain);
 const lootDropManager = new LootDropManager(scene, terrain, inventory, sound, hud, vfx, activityFeed);
@@ -209,17 +209,19 @@ const STORM_FOG_COLOR = new THREE.Color(0x465a1e);
 const STORM_SKY_TINT = new THREE.Color(0xd8ff78);
 const PHASE_TINT_COLOR = new THREE.Color();
 
-// Preload existing save (auto-migrates v2/v3 -> v4 seamlessly) before showing Live 3D Main Menu
+// Preload existing save (auto-migrates v2/v3/v4 -> v5 seamlessly) before showing Live 3D Main Menu
 saveSystem.load();
+enemyManager.applyDifficulty();
 terrain.syncWaypoints(progression.discoveredWaypoints);
 hud.updateQuestTracker(quests);
 quests.onChange(() => hud.updateQuestTracker(quests));
 progression.onChange(() => terrain.syncWaypoints(progression.discoveredWaypoints));
 
 const mainMenuUi = new MainMenuUi(player, inventory, quests, progression, saveSystem, sound, hud, modalUi, activityFeed, terrain);
+mainMenuUi.enemyManager = enemyManager;
 modalUi.mainMenuUi = mainMenuUi;
 
-activityFeed.push('WORLD', 'Isotope Basin v5.0 Online — 6-Slot RPG Paper-Doll, Stash Bank & 3D Loot Beams active!', '#9eff78');
+activityFeed.push('WORLD', 'Isotope Basin v5.1 Online — 6-Slot RPG Paper-Doll, Stash Bank & 3D Loot Beams active!', '#9eff78');
 activityFeed.push('RAD', 'Tip: Tap INV (I) to spend Stat Points, compare gear & drink 90s Buff Stims!', '#b8ff3d');
 
 function interactNearest() {
@@ -330,6 +332,9 @@ if (ctrlToggle && ctrlPanel) {
 }
 
 let lastZoneId = '';
+player.onTeleport = (x, z) => {
+  lastZoneId = terrain.getZoneAt({ x, z }).id;
+};
 
 // Auto-save every 15s (only when actively playing)
 setInterval(() => {
@@ -370,6 +375,8 @@ function animate() {
   terrain.update(dt, elapsed);
   vfx.update(dt);
 
+  const curHemiBase = graphicsSettings.targetHemiIntensity ?? baseHemiIntensity;
+
   // Live 3D Cinematic Orbit Camera while on Main Menu (sweeps across Meltdown Reactor & Sanctuary)
   if (mainMenuUi.isOpen) {
     vfx.clearCameraShake();
@@ -386,7 +393,7 @@ function animate() {
     skyBackdrop.update(dt, camera.position);
     const phase = skyBackdrop.getTimePhase();
     sunLight.intensity = baseSunIntensity * phase.sunMult;
-    hemiLight.intensity = baseHemiIntensity * phase.hemiMult;
+    hemiLight.intensity = curHemiBase * phase.hemiMult;
     scene.fog.color.lerp(ZONE_ATMOSPHERE.meltdown.fogColor, Math.min(1, dt * 2));
     scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, 0.0052, Math.min(1, dt * 2));
 
@@ -396,29 +403,37 @@ function animate() {
 
   vfx.setListenerPos(player.position);
 
-  skyBackdrop.update(dt, player.position);
-  progression.update(dt);
+  const uiPaused = Boolean(modalUi.isOpen || worldMapUi.isOpen);
 
-  const { radRate } = player.update(dt, enemyManager.enemies);
-  // Perfect-Dodge Bullet-Time slows enemies while keeping player full-speed!
-  const worldDt = dt * player.getTimeScale();
-  enemyManager.update(worldDt, player, harvestSystem);
-  companionDrone.update(dt, elapsed, player, enemyManager.enemies);
-  aiRunnerManager.update(dt, elapsed, player, enemyManager.enemies);
-  interactiveProps.update(dt, elapsed, player, companionDrone.position);
-  worldEvents.update(dt, elapsed, player);
-  dungeonSystem.update(dt, player);
+  let radRate = 0;
+  if (!uiPaused) {
+    skyBackdrop.update(dt, player.position);
+    progression.update(dt);
 
-  // Discover nearby Fast-Travel Waypoint Beacons automatically when exploring
-  if (!player.isDead && !dungeonSystem.isInRift) {
-    for (const wp of WAYPOINTS) {
-      if (!progression.isWaypointDiscovered(wp.id)) {
-        if (Math.hypot(player.position.x - wp.x, player.position.z - wp.z) < 11.5) {
-          progression.discoverWaypoint(wp.id);
-          saveSystem.save();
+    radRate = player.update(dt, enemyManager.enemies).radRate;
+    // Perfect-Dodge Bullet-Time slows enemies while keeping player full-speed!
+    const worldDt = dt * player.getTimeScale();
+    enemyManager.update(worldDt, player, harvestSystem);
+    companionDrone.update(dt, elapsed, player, enemyManager.enemies);
+    aiRunnerManager.update(dt, elapsed, player, enemyManager.enemies);
+    interactiveProps.update(dt, elapsed, player, companionDrone.position);
+    worldEvents.update(dt, elapsed, player);
+    dungeonSystem.update(dt, player);
+
+    // Discover nearby Fast-Travel Waypoint Beacons automatically when exploring
+    if (!player.isDead && !dungeonSystem.isInRift) {
+      for (const wp of WAYPOINTS) {
+        if (!progression.isWaypointDiscovered(wp.id)) {
+          if (Math.hypot(player.position.x - wp.x, player.position.z - wp.z) < 11.5) {
+            progression.discoverWaypoint(wp.id);
+            saveSystem.save();
+          }
         }
       }
     }
+  } else {
+    // Keep camera/buffs display frozen cleanly while modal/map is open
+    radRate = terrain.getRadiationRate(player.position, worldEvents.stormActive);
   }
 
   // Dynamic shadow camera snap around player
@@ -431,20 +446,22 @@ function animate() {
   }
 
   const nearestNpc = npcManager.update(dt, elapsed, player.position);
-  const nearestLoot = lootDropManager.update(dt, elapsed, player);
+  const nearestLoot = uiPaused ? lootDropManager.nearestDrop : lootDropManager.update(dt, elapsed, player);
   const nearestChest = interactiveProps.nearestChest;
   const nearestRift = !dungeonSystem.isInRift ? terrain.getNearestRiftPortal?.(player.position) : null;
   const hasPromptOverride = Boolean(nearestNpc || nearestLoot || nearestChest || nearestRift);
-  if (nearestNpc && !modalUi.isOpen && !worldMapUi.isOpen && !player.isDead) {
+  if (uiPaused || player.isDead) {
+    hud.updateInteractPrompt(null, 0);
+  } else if (nearestNpc) {
     hud.updateInteractPrompt({ type: 'npc', label: nearestNpc.name }, 0);
-  } else if (nearestLoot && !modalUi.isOpen && !worldMapUi.isOpen && !player.isDead) {
+  } else if (nearestLoot) {
     hud.updateInteractPrompt({ type: 'loot', label: nearestLoot.label }, 0);
-  } else if (nearestChest && !modalUi.isOpen && !worldMapUi.isOpen && !player.isDead) {
+  } else if (nearestChest) {
     hud.updateInteractPrompt({ type: 'chest', label: `Tier ${nearestChest.tier} Supply Cache` }, 0);
-  } else if (nearestRift && !modalUi.isOpen && !worldMapUi.isOpen && !player.isDead) {
+  } else if (nearestRift) {
     hud.updateInteractPrompt({ type: 'rift', label: nearestRift.name || nearestRift.rift?.name || 'Raid Rift' }, 0);
   }
-  harvestSystem.update(dt, elapsed, player, hasPromptOverride);
+  harvestSystem.update(uiPaused ? 0 : dt, elapsed, player, hasPromptOverride || player.isDead);
   mobileControls.update(player, harvestSystem, nearestNpc || nearestLoot || nearestChest || nearestRift);
 
   const zone = terrain.getZoneAt(player.position);
@@ -458,15 +475,15 @@ function animate() {
   // Blend radioactive biome atmosphere + Day/Night cycle + Fallout Storm override
   const phase = skyBackdrop.getTimePhase();
   sunLight.intensity = THREE.MathUtils.lerp(sunLight.intensity, baseSunIntensity * phase.sunMult, Math.min(1, dt * 1.5));
-  hemiLight.intensity = THREE.MathUtils.lerp(hemiLight.intensity, baseHemiIntensity * phase.hemiMult, Math.min(1, dt * 1.5));
+  hemiLight.intensity = THREE.MathUtils.lerp(hemiLight.intensity, curHemiBase * phase.hemiMult, Math.min(1, dt * 1.5));
 
   const atmo = dungeonSystem.isInRift ? ZONE_ATMOSPHERE.boss_lair : (ZONE_ATMOSPHERE[zone.id] || ZONE_ATMOSPHERE.wasteland);
-  const stormBlend = worldEvents.stormActive && !zone.safe ? 0.62 : 0;
+  const stormBlend = worldEvents.stormActive && !zone.safe && !dungeonSystem.isInRift ? 0.62 : 0;
   PHASE_TINT_COLOR.setHex(phase.tintHex);
   tmpFogCol.copy(atmo.fogColor).lerp(STORM_FOG_COLOR, stormBlend);
   if (phase.isNight) tmpFogCol.multiplyScalar(0.68);
   tmpSkyCol.copy(atmo.skyTint).lerp(PHASE_TINT_COLOR, 0.4).lerp(STORM_SKY_TINT, stormBlend);
-  const targetDensity = atmo.fogDensity + (stormBlend > 0 ? 0.0036 : 0) + (skyBackdrop.weatherMode === 'acid_rain' ? 0.0018 : 0);
+  const targetDensity = atmo.fogDensity + (stormBlend > 0 ? 0.0036 : 0) + (!dungeonSystem.isInRift && skyBackdrop.weatherMode === 'acid_rain' ? 0.0018 : 0);
 
   const atmoLerp = Math.min(1, dt * 1.5);
   scene.fog.color.lerp(tmpFogCol, atmoLerp);
@@ -485,6 +502,7 @@ function animate() {
     chests: interactiveProps.chests,
     activeEvent: worldEvents.getActiveEventSummary(player.position),
     stormActive: worldEvents.stormActive,
+    inRift: dungeonSystem.isInRift,
     aiRunners: aiRunnerManager.runners,
     lootDrops: lootDropManager.drops,
   });

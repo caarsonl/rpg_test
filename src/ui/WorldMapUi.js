@@ -1,4 +1,4 @@
-import { ZONES, WAYPOINTS, WORLD_RADIUS } from '../data/GameData.js';
+import { ZONES, WAYPOINTS, WORLD_RADIUS } from '../data/GameData.js?v=5.1';
 
 export class WorldMapUi {
   constructor(player, terrain, progression, enemyManager, interactiveProps, worldEvents, modalUi) {
@@ -19,6 +19,7 @@ export class WorldMapUi {
 
     this.isOpen = false;
     this._wpHitBoxes = [];
+    this._lastWpKey = '';
     this._bindEvents();
   }
 
@@ -33,6 +34,7 @@ export class WorldMapUi {
         this.close();
         return;
       }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.code === 'KeyM') {
@@ -63,6 +65,10 @@ export class WorldMapUi {
   }
 
   _tryFastTravel(wpId) {
+    if (this.player.isDead) {
+      if (this.statusEl) this.statusEl.textContent = 'Redeploy first before using Fast Travel.';
+      return;
+    }
     const wp = WAYPOINTS.find((w) => w.id === wpId);
     if (!wp) return;
     if (!this.progression.isWaypointDiscovered(wp.id)) {
@@ -76,6 +82,7 @@ export class WorldMapUi {
   open() {
     if (this.modalUi?.isOpen) this.modalUi.close();
     this.isOpen = true;
+    this._lastWpKey = '';
     this.player.setUiModalOpen(true);
     this.overlay?.classList.add('open');
     if (this.statusEl) this.statusEl.textContent = 'Click any unlocked cyan beacon on the map or list to Fast Travel.';
@@ -86,7 +93,7 @@ export class WorldMapUi {
     if (!this.isOpen) return;
     this.isOpen = false;
     this.overlay?.classList.remove('open');
-    this.player.setUiModalOpen(false);
+    this.player.setUiModalOpen(Boolean(this.modalUi?.isOpen || this.modalUi?.mainMenuUi?.isOpen));
   }
 
   render() {
@@ -159,7 +166,7 @@ export class WorldMapUi {
 
     // 4 Regional Bosses
     for (const e of this.enemyManager?.enemies || []) {
-      if (!e.isBoss) continue;
+      if (!e.isBoss || e.isRiftEnemy) continue;
       const p = toPx(e.position.x, e.position.z);
       ctx.fillStyle = e.isDead ? 'rgba(180, 130, 220, 0.32)' : '#df78ff';
       ctx.beginPath();
@@ -218,33 +225,50 @@ export class WorldMapUi {
       ctx.stroke();
     }
 
-    // Player marker
-    const pp = toPx(this.player.position.x, this.player.position.z);
-    ctx.save();
-    ctx.translate(pp.x, pp.y);
-    ctx.rotate(Math.PI - this.player.facingYaw);
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(0, -8);
-    ctx.lineTo(6, 6);
-    ctx.lineTo(0, 3);
-    ctx.lineTo(-6, 6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+    // Player marker (or Rift indicator badge when inside instanced Raid Rift)
+    if (this.player.position.z > 290) {
+      ctx.fillStyle = 'rgba(46, 18, 66, 0.92)';
+      ctx.strokeStyle = '#df87ff';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(w / 2 - 115, h - 40, 230, 26);
+      ctx.strokeRect(w / 2 - 115, h - 40, 230, 26);
+      ctx.fillStyle = '#f0c2ff';
+      ctx.font = 'bold 10px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('◆ CURRENTLY INSIDE RAID RIFT ARENA', w / 2, h - 24);
+    } else {
+      const pp = toPx(this.player.position.x, this.player.position.z);
+      ctx.save();
+      ctx.translate(pp.x, pp.y);
+      ctx.rotate(Math.PI - this.player.facingYaw);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(6, 6);
+      ctx.lineTo(0, 3);
+      ctx.lineTo(-6, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
 
-    // Waypoint Sidebar List
+    // Waypoint Sidebar List (only rebuild DOM when unlocked state or distances change!)
     if (this.wpListEl) {
-      this.wpListEl.innerHTML = WAYPOINTS.map((wp) => {
+      const rows = WAYPOINTS.map((wp) => {
         const unlocked = this.progression.isWaypointDiscovered(wp.id);
         const dist = Math.round(Math.hypot(wp.x - this.player.position.x, wp.z - this.player.position.z));
-        return `
+        return { wp, unlocked, dist };
+      });
+      const wpKey = rows.map((r) => `${r.wp.id}:${r.unlocked ? 1 : 0}:${r.dist}`).join('|');
+      if (wpKey !== this._lastWpKey) {
+        this._lastWpKey = wpKey;
+        this.wpListEl.innerHTML = rows.map(({ wp, unlocked, dist }) => `
           <button type="button" class="wp-btn ${unlocked ? 'unlocked' : 'locked'}" data-wp-id="${wp.id}" ${unlocked ? '' : 'disabled'}>
             <div class="wp-name">${unlocked ? '◈' : '🔒'} ${wp.name}</div>
             <div class="wp-meta">${unlocked ? `Fast Travel · ${dist}m` : `Undiscovered · ${dist}m`}</div>
           </button>
-        `;
-      }).join('');
+        `).join('');
+      }
     }
   }
 }

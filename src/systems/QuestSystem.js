@@ -1,4 +1,6 @@
-import { QUESTS } from '../data/GameData.js';
+import { QUESTS } from '../data/GameData.js?v=5.1';
+
+const VALID_QUEST_STATUS = new Set(['available', 'active', 'completed']);
 
 export class QuestSystem {
   constructor(inventory, player, sound, hud, progression = null) {
@@ -34,10 +36,25 @@ export class QuestSystem {
     return QUESTS.find((q) => q.id === id);
   }
 
+  _syncRetroactiveObjectives(id) {
+    const def = this.getQuestDef(id);
+    const st = this.state[id];
+    if (!def || !st || st.status !== 'active') return;
+    if (this.progression?.discoveredWaypoints) {
+      const discoveredCount = Math.max(0, this.progression.discoveredWaypoints.size - 1);
+      for (const obj of def.objectives) {
+        if (obj.type === 'waypoint') {
+          st.progress[obj.id] = Math.min(obj.required, Math.max(st.progress[obj.id] || 0, discoveredCount));
+        }
+      }
+    }
+  }
+
   isQuestReadyToTurnIn(id) {
     const def = this.getQuestDef(id);
     const st = this.state[id];
     if (!def || !st || st.status !== 'active') return false;
+    this._syncRetroactiveObjectives(id);
     return def.objectives.every((o) => (st.progress[o.id] || 0) >= o.required);
   }
 
@@ -45,6 +62,7 @@ export class QuestSystem {
     const st = this.state[id];
     if (!st || st.status !== 'available') return false;
     st.status = 'active';
+    this._syncRetroactiveObjectives(id);
     this._emit();
     return true;
   }
@@ -70,6 +88,7 @@ export class QuestSystem {
       const nextQ = QUESTS[nextIdx];
       if (this.state[nextQ.id]?.status === 'available') {
         this.state[nextQ.id].status = 'active';
+        this._syncRetroactiveObjectives(nextQ.id);
       }
     }
 
@@ -103,6 +122,7 @@ export class QuestSystem {
   getPrimaryTrackedQuest() {
     for (const q of QUESTS) {
       if (this.state[q.id]?.status === 'active') {
+        this._syncRetroactiveObjectives(q.id);
         return { def: q, state: this.state[q.id], ready: this.isQuestReadyToTurnIn(q.id) };
       }
     }
@@ -124,6 +144,16 @@ export class QuestSystem {
     return '';
   }
 
+  resetAll() {
+    for (const q of QUESTS) {
+      this.state[q.id] = {
+        status: q.id === 'q_recon' ? 'active' : 'available',
+        progress: Object.fromEntries(q.objectives.map((o) => [o.id, 0])),
+      };
+    }
+    this._emit();
+  }
+
   serialize() {
     return JSON.parse(JSON.stringify(this.state));
   }
@@ -131,11 +161,24 @@ export class QuestSystem {
   deserialize(data) {
     if (!data || typeof data !== 'object') return;
     for (const q of QUESTS) {
-      if (data[q.id]) {
-        this.state[q.id] = {
-          status: data[q.id].status || 'available',
-          progress: { ...this.state[q.id].progress, ...(data[q.id].progress || {}) },
-        };
+      const incoming = data[q.id];
+      const baseProgress = Object.fromEntries(q.objectives.map((o) => [o.id, 0]));
+      if (incoming && typeof incoming === 'object') {
+        const rawStatus = incoming.status;
+        const status = VALID_QUEST_STATUS.has(rawStatus) ? rawStatus : 'available';
+        const progress = { ...baseProgress };
+        if (incoming.progress && typeof incoming.progress === 'object') {
+          for (const o of q.objectives) {
+            const val = Number(incoming.progress[o.id]);
+            if (Number.isFinite(val)) {
+              progress[o.id] = Math.max(0, Math.min(o.required, Math.floor(val)));
+            }
+          }
+        }
+        this.state[q.id] = { status, progress };
+        this._syncRetroactiveObjectives(q.id);
+      } else {
+        this.state[q.id] = { status: 'available', progress: baseProgress };
       }
     }
     this._emit();

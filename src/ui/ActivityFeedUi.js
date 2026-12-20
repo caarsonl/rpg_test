@@ -33,12 +33,21 @@ export class ActivityFeedUi {
     this._render();
   }
 
+  _escapeHtml(str) {
+    return String(str ?? '')
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+  }
+
   _render() {
     if (!this.listEl) return;
     this.listEl.innerHTML = this.entries
       .map(
         (e) =>
-          `<div class="act-line"><span class="act-tag" style="color:${e.tagCol}">[${e.channel}]</span> <span style="color:${e.color}">${e.message}</span></div>`,
+          `<div class="act-line"><span class="act-tag" style="color:${e.tagCol}">[${this._escapeHtml(e.channel)}]</span> <span style="color:${e.color}">${this._escapeHtml(e.message)}</span></div>`,
       )
       .join('');
     this.listEl.scrollTop = this.listEl.scrollHeight;

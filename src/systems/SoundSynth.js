@@ -14,7 +14,9 @@ export class SoundSynth {
       const raw = localStorage.getItem('ashline_audio_v1');
       if (raw) {
         const d = JSON.parse(raw);
-        if (typeof d.volume === 'number') this.volume = Math.max(0, Math.min(1, d.volume));
+        if (typeof d.volume === 'number' && Number.isFinite(d.volume)) {
+          this.volume = Math.max(0, Math.min(1, d.volume));
+        }
         if (typeof d.muted === 'boolean') this.muted = d.muted;
       }
     } catch {
@@ -31,7 +33,8 @@ export class SoundSynth {
   }
 
   setVolume(v) {
-    this.volume = Math.max(0, Math.min(1, Number(v)));
+    const num = Number(v);
+    this.volume = Number.isFinite(num) ? Math.max(0, Math.min(1, num)) : 0.7;
     this._syncMasterGain();
     this._saveAudioPrefs();
   }
@@ -73,7 +76,6 @@ export class SoundSynth {
 
   _startAmbientFalloutHum(ctx) {
     try {
-      this.ambientStarted = true;
       // Subtle low eerie radioactive wind/reactor drone
       const osc1 = ctx.createOscillator();
       const osc2 = ctx.createOscillator();
@@ -95,6 +97,7 @@ export class SoundSynth {
       this.ambientGain.connect(this.masterGain);
       osc1.start();
       osc2.start();
+      this.ambientStarted = true;
     } catch {
       // ignore audio init restrictions
     }
@@ -134,6 +137,17 @@ export class SoundSynth {
   playHit(isCrit = false) {
     this._tone(isCrit ? 260 : 160, 44, isCrit ? 0.17 : 0.12, 'square', isCrit ? 0.2 : 0.14);
     if (isCrit) this._tone(740, 1180, 0.09, 'sine', 0.08, 0.02);
+  }
+
+  playEnemyDeath(isBoss = false) {
+    if (isBoss) {
+      this._tone(150, 28, 0.58, 'sawtooth', 0.24, 0);
+      this._tone(320, 56, 0.44, 'square', 0.14, 0.06);
+      this._tone(660, 990, 0.3, 'triangle', 0.12, 0.18);
+    } else {
+      this._tone(210, 48, 0.2, 'sawtooth', 0.13, 0);
+      this._tone(110, 38, 0.22, 'triangle', 0.1, 0.04);
+    }
   }
 
   playDodge() {

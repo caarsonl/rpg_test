@@ -86,25 +86,27 @@ export class MobileControls {
 
   _updateJoystickFromClient(clientX, clientY) {
     const rect = this.joyBase.getBoundingClientRect();
+    const knobW = this.joyKnob?.offsetWidth || 44;
+    const maxRadius = Math.max(20, (rect.width - knobW) * 0.5 + 2);
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     let dx = clientX - cx;
     let dy = clientY - cy;
     const dist = Math.hypot(dx, dy);
-    if (dist > this.joyMaxRadius) {
-      dx = (dx / dist) * this.joyMaxRadius;
-      dy = (dy / dist) * this.joyMaxRadius;
+    if (dist > maxRadius) {
+      dx = (dx / dist) * maxRadius;
+      dy = (dy / dist) * maxRadius;
     }
 
     this.joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
 
-    const normDist = Math.min(1, dist / this.joyMaxRadius);
+    const normDist = Math.min(1, dist / maxRadius);
     if (normDist < 0.12) {
       this.move.forward = 0;
       this.move.right = 0;
     } else {
-      this.move.right = dx / this.joyMaxRadius;
-      this.move.forward = -dy / this.joyMaxRadius;
+      this.move.right = dx / maxRadius;
+      this.move.forward = -dy / maxRadius;
     }
   }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { createScavengerMesh } from '../world/ProceduralAssets.js';
-import { SKIFF_SKINS } from '../data/GameData.js';
+import { createScavengerMesh } from '../world/ProceduralAssets.js?v=5.1';
+import { SKIFF_SKINS } from '../data/GameData.js?v=5.1';
 
 export class Player {
   constructor(scene, camera, terrain, sound, hud, inventory, vfx = null, progression = null) {
@@ -239,12 +239,12 @@ export class Player {
 
   syncStatsAndVisuals() {
     const prevMax = this.maxHp || 120;
+    const hpRatio = prevMax > 0 ? Math.max(0, Math.min(1, this.hp / prevMax)) : 1;
     this.stats = this._computeStats();
     this.maxHp = this.stats.maxHp;
-    if (this.maxHp > prevMax) {
-      this.hp += this.maxHp - prevMax;
+    if (!this.isDead) {
+      this.hp = Math.max(1, Math.min(this.maxHp, Math.round(this.maxHp * hpRatio)));
     }
-    this.hp = Math.min(this.maxHp, this.hp);
 
     // Blend custom character creator suit preset when wearing starter gear
     const suitPreset = this.progression?.getSuitPreset();
@@ -272,7 +272,7 @@ export class Player {
   }
 
   gainXp(rawAmount) {
-    if (rawAmount <= 0) return;
+    if (rawAmount <= 0 || this.isDead) return;
     const stormMult = this.worldEvents?.stormActive && !this.terrain.isInSafeZone(this.position)
       ? (this.worldEvents.weather === 'fallout_storm' ? 1.5 : 1.35)
       : 1.0;
@@ -353,6 +353,7 @@ export class Player {
     this.facingYaw = Math.PI;
     this.vfx?.spawnHealBurst(this.position, 0x68fff0, 26);
     this.sound.playHeal();
+    this.onTeleport?.(x, z);
     this.hud.showZoneBanner('FAST TRAVEL', `Arrived at ${label}`, '#68fff0');
   }
 
@@ -422,7 +423,7 @@ export class Player {
         return;
       }
 
-      if (code === 'Space' || code === 'ShiftLeft') this.tryDodge();
+      if (code === 'Space' || (code === 'ShiftLeft' && !this.isMounted)) this.tryDodge();
       if (code === 'KeyJ') this.tryAttack();
       if (code === 'Digit1') this.tryAbilityDash();
       if (code === 'Digit2' || code === 'KeyQ') this.tryAbilityNova();
@@ -477,6 +478,7 @@ export class Player {
 
     window.addEventListener('wheel', (e) => {
       if (this.uiModalOpen) return;
+      if (e.target?.closest?.('.ui-interactive')) return;
       this.zoomBy(e.deltaY * 0.006);
     });
   }
@@ -829,7 +831,9 @@ export class Player {
     if (this.isDead || this.uiModalOpen) return false;
     if (this.terrain.isInSafeZone(this.position)) return false;
     if (this.isInvulnerable) {
-      this._triggerPerfectDodge();
+      if (this.dodgeTimer > this.dodgeIFrameEnd) {
+        this._triggerPerfectDodge();
+      }
       this.vfx?.spawnHealBurst(this.position, 0x7ef5ff, 10);
       return false;
     }
@@ -851,6 +855,8 @@ export class Player {
     if (sourcePos) {
       const push = this.position.clone().sub(sourcePos).setY(0).normalize();
       this.position.addScaledVector(push, 0.8);
+      this.terrain.resolveObstacles(this.position, 0.58);
+      this.position.y = this.terrain.getHeight(this.position.x, this.position.z);
     }
 
     if (this.hp <= 0) {
@@ -1062,6 +1068,9 @@ export class Player {
         const lungeSpd = isFinisher ? 6.5 : 3.8;
         this.position.x += Math.sin(this.facingYaw) * lungeSpd * dt;
         this.position.z += Math.cos(this.facingYaw) * lungeSpd * dt;
+        this.terrain.resolveObstacles(this.position, 0.58);
+        this.position.y = this.terrain.getHeight(this.position.x, this.position.z);
+        this.mesh.position.copy(this.position);
       }
 
       if (isFinisher) {
@@ -1226,7 +1235,7 @@ export class Player {
         this.hp = Math.max(0, this.hp - 10 * dt);
         if (this.hp <= 0) {
           this.isDead = true;
-          this.meshParts.rig.rotation.z = Math.PI / 2;
+          this.meshParts.rig.rotation.set(0, 0, Math.PI / 2);
           this.meshParts.rig.position.y = 0.35;
           this.hud.setDeathVisible(true);
         }
@@ -1263,28 +1272,62 @@ export class Player {
     this._camNeedsSnap = true;
   }
 
+  resetForNewCharacter() {
+    this.dismount();
+    this.level = 1;
+    this.xp = 0;
+    this.xpToNext = 100;
+    this.radiation = 0;
+    this.isDead = false;
+    this.counterCritReady = false;
+    this.overdriveTimer = 0;
+    this.slowMoTimer = 0;
+    this.dodgeTimer = 0;
+    this.dodgeCooldown = 0;
+    this.dashTimer = 0;
+    this.novaTimer = 0;
+    this.attackTimer = 0;
+    this.comboStep = 0;
+    this.lockedEnemyId = null;
+    for (const ab of Object.values(this.abilities || {})) ab.cd = 0;
+    for (const b of this.bolts || []) {
+      this.scene.remove(b.mesh);
+    }
+    this.bolts = [];
+    this.meshParts.rig.rotation.set(0, 0, 0);
+    this.meshParts.rig.position.y = 0;
+    this.position.set(0, this.terrain.getHeight(0, 10), 10);
+    this.facingYaw = Math.PI;
+    this.mesh.position.copy(this.position);
+    this.resetCameraSnap();
+  }
+
   serialize() {
+    const safeX = this.position.z > 290 ? 0 : this.position.x;
+    const safeZ = this.position.z > 290 ? 10 : this.position.z;
     return {
       level: this.level,
       xp: this.xp,
       xpToNext: this.xpToNext,
       hp: Math.round(this.hp),
       radiation: Math.round(this.radiation),
-      x: Number(this.position.x.toFixed(2)),
-      z: Number(this.position.z.toFixed(2)),
+      x: Number(safeX.toFixed(2)),
+      z: Number(safeZ.toFixed(2)),
     };
   }
 
   deserialize(data) {
     if (!data) return;
-    if (typeof data.level === 'number') this.level = Math.max(1, data.level);
-    if (typeof data.xp === 'number') this.xp = Math.max(0, data.xp);
-    if (typeof data.xpToNext === 'number') this.xpToNext = Math.max(50, data.xpToNext);
+    if (Number.isFinite(Number(data.level))) this.level = Math.max(1, Math.floor(Number(data.level)));
+    if (Number.isFinite(Number(data.xp))) this.xp = Math.max(0, Math.floor(Number(data.xp)));
+    if (Number.isFinite(Number(data.xpToNext))) this.xpToNext = Math.max(50, Math.floor(Number(data.xpToNext)));
     this.syncStatsAndVisuals();
-    if (typeof data.hp === 'number') this.hp = Math.min(this.maxHp, Math.max(15, data.hp));
-    if (typeof data.radiation === 'number') this.radiation = Math.max(0, Math.min(100, data.radiation));
-    if (typeof data.x === 'number' && typeof data.z === 'number') {
-      this.position.set(data.x, this.terrain.getHeight(data.x, data.z), data.z);
+    if (Number.isFinite(Number(data.hp))) this.hp = Math.min(this.maxHp, Math.max(15, Math.round(Number(data.hp))));
+    if (Number.isFinite(Number(data.radiation))) this.radiation = Math.max(0, Math.min(100, Math.round(Number(data.radiation))));
+    if (Number.isFinite(Number(data.x)) && Number.isFinite(Number(data.z))) {
+      const rx = Number(data.z) > 290 ? 0 : Number(data.x);
+      const rz = Number(data.z) > 290 ? 10 : Number(data.z);
+      this.position.set(rx, this.terrain.getHeight(rx, rz), rz);
     }
   }
 }

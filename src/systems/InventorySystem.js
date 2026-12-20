@@ -6,7 +6,7 @@ import {
   ISOTOPE_GEMS,
   GEAR_SETS,
   EQUIP_SLOTS,
-} from '../data/GameData.js?v=5.0';
+} from '../data/GameData.js?v=5.1';
 
 let nextGearUid = 1;
 
@@ -208,6 +208,8 @@ export class InventorySystem {
       ['radRes', 'RadRes', '%'],
       ['moveSpeed', 'Speed', '%'],
       ['skillPower', 'Skill', '%'],
+      ['lifesteal', 'Lifesteal', '%'],
+      ['cdr', 'CDR', '%'],
     ];
     const deltas = [];
     for (const [key, label, unit] of fields) {
@@ -275,13 +277,19 @@ export class InventorySystem {
     return this.getItemDef(uid);
   }
 
-  rollGearBlueprint(enemyLevel = 1, isBoss = false, luckBonus = 0) {
+  rollGearBlueprint(enemyLevel = 1, isBoss = false, luckBonus = 0, minRarity = null) {
     const roll = Math.random() + luckBonus * 0.12 + (isBoss ? 0.35 : 0);
     let rarity = 'common';
     if (roll > 1.08 && enemyLevel >= 6) rarity = 'legendary';
     else if (roll > 0.88 && enemyLevel >= 4) rarity = 'epic';
     else if (roll > 0.64 && enemyLevel >= 2) rarity = 'rare';
     else if (roll > 0.32) rarity = 'uncommon';
+
+    if (minRarity) {
+      const minIdx = RARITY_ORDER.indexOf(minRarity);
+      const curIdx = RARITY_ORDER.indexOf(rarity);
+      if (minIdx > curIdx) rarity = RARITY_ORDER[minIdx];
+    }
 
     const poolByTier = {
       common: ['scrap_cleaver', 'drifter_coat', 'cloth_filter', 'leather_wraps', 'wasteland_boots', 'rusty_dogtag'],
@@ -295,8 +303,8 @@ export class InventorySystem {
     return { baseId, rarity };
   }
 
-  rollGearDrop(enemyLevel = 1, isBoss = false, luckBonus = 0) {
-    const { baseId, rarity } = this.rollGearBlueprint(enemyLevel, isBoss, luckBonus);
+  rollGearDrop(enemyLevel = 1, isBoss = false, luckBonus = 0, minRarity = null) {
+    const { baseId, rarity } = this.rollGearBlueprint(enemyLevel, isBoss, luckBonus, minRarity);
     return this.addGearInstance(baseId, rarity);
   }
 
@@ -367,10 +375,12 @@ export class InventorySystem {
   }
 
   withdrawFromStash(itemKey) {
-    if (!itemKey || this.isBagFull()) return false;
+    if (!itemKey) return false;
     if (itemKey.startsWith('gem:')) {
       const gid = itemKey.slice(4);
       if ((this.stash.gems[gid] || 0) <= 0) return false;
+      const alreadyHasStack = (this.gems[gid] || 0) > 0;
+      if (!alreadyHasStack && this.isBagFull()) return false;
       this.stash.gems[gid] -= 1;
       if (this.stash.gems[gid] <= 0) delete this.stash.gems[gid];
       this.gems[gid] = (this.gems[gid] || 0) + 1;
@@ -378,12 +388,15 @@ export class InventorySystem {
       return true;
     }
     if (this.stash.gearInstances[itemKey]) {
+      if (this.isBagFull()) return false;
       this.gearInstances[itemKey] = this.stash.gearInstances[itemKey];
       delete this.stash.gearInstances[itemKey];
       this._emit();
       return true;
     }
     if ((this.stash.bag[itemKey] || 0) > 0) {
+      const alreadyHasStack = (this.bag[itemKey] || 0) > 0;
+      if (!alreadyHasStack && this.isBagFull()) return false;
       this.stash.bag[itemKey] -= 1;
       if (this.stash.bag[itemKey] <= 0) delete this.stash.bag[itemKey];
       this.bag[itemKey] = (this.bag[itemKey] || 0) + 1;
@@ -472,20 +485,27 @@ export class InventorySystem {
   }
 
   salvageItem(itemKey) {
-    if (this.isLocked(itemKey)) return null;
+    if (!itemKey || this.isLocked(itemKey)) return null;
+    if (this.stash.gearInstances[itemKey]) return null;
     const def = this.getItemDef(itemKey);
     if (!def || !def.slot) return null;
+    const isInst = Boolean(this.gearInstances[itemKey]);
     const isEquipped = this.equipped[def.slot] === itemKey;
-    if (isEquipped && (this.gearInstances[itemKey] || this.getCount(itemKey) <= 1)) return null;
+    if (isInst) {
+      if (isEquipped) return null;
+    } else {
+      const owned = this.bag[itemKey] || 0;
+      if (owned < (isEquipped ? 2 : 1)) return null;
+    }
 
     const rIdx = Math.max(0, RARITY_ORDER.indexOf(def.rarity || 'common'));
     const alloyGain = 1 + Math.floor(rIdx * 0.8) + Math.floor((def.upgradeLevel || 0) * 0.5);
     const shardGain = Math.max(8, Math.round((def.sellValue || 12) * 0.75));
 
-    if (this.gearInstances[itemKey]) {
+    if (isInst) {
       delete this.gearInstances[itemKey];
     } else {
-      this.bag[itemKey] = (this.bag[itemKey] || 1) - 1;
+      this.bag[itemKey] -= 1;
       if (this.bag[itemKey] <= 0) delete this.bag[itemKey];
     }
     this.shards += shardGain;
@@ -594,8 +614,10 @@ export class InventorySystem {
     const out = ITEMS[rec.output];
     if (out?.slot) {
       const forged = this.addGearInstance(rec.output, out.rarity);
-      if (forged && !forged.routedToStash) this.equipped[out.slot] = forged.id;
-      this._emit();
+      if (forged && !forged.routedToStash) {
+        this.equipped[out.slot] = forged.id;
+        this._emit();
+      }
       return forged;
     }
 
@@ -613,27 +635,43 @@ export class InventorySystem {
       this.addGearInstance(itemId, def.rarity);
     } else {
       this.bag[itemId] = (this.bag[itemId] || 0) + 1;
+      this._emit();
     }
-    this._emit();
     return true;
   }
 
   sell(itemKey, qty = 1) {
-    if (this.isLocked(itemKey)) return false;
+    if (!itemKey || this.isLocked(itemKey)) return false;
+    if (!Number.isInteger(qty) || qty <= 0) return false;
     const def = this.getItemDef(itemKey);
     if (!def || !def.sellValue) return false;
+
+    if (itemKey.startsWith('gem:')) {
+      const gid = itemKey.slice(4);
+      const owned = this.gems[gid] || 0;
+      if (owned < qty) return false;
+      this.gems[gid] = owned - qty;
+      if (this.gems[gid] <= 0) delete this.gems[gid];
+      this.shards += def.sellValue * qty;
+      this._emit();
+      return true;
+    }
+
     const isEquipped = def.slot && this.equipped[def.slot] === itemKey;
     if (this.gearInstances[itemKey]) {
-      if (isEquipped) return false;
+      if (isEquipped || qty !== 1) return false;
       delete this.gearInstances[itemKey];
       this.shards += def.sellValue;
       this._emit();
       return true;
     }
-    if (isEquipped && this.getCount(itemKey) <= 1) return false;
-    if (this.getCount(itemKey) < qty) return false;
+    if (this.stash.gearInstances[itemKey]) return false;
 
-    this.bag[itemKey] -= qty;
+    const owned = this.bag[itemKey] || 0;
+    const minRemaining = isEquipped ? 1 : 0;
+    if (owned - qty < minRemaining) return false;
+
+    this.bag[itemKey] = owned - qty;
     if (this.bag[itemKey] <= 0) delete this.bag[itemKey];
     this.shards += def.sellValue * qty;
     this._emit();
@@ -703,26 +741,33 @@ export class InventorySystem {
     const costAlloy = 1;
     if (this.shards < costShards || this.getCount('scrap_alloy') < costAlloy) return null;
 
-    this.shards -= costShards;
-    this.bag.scrap_alloy -= costAlloy;
-    if (this.bag.scrap_alloy <= 0) delete this.bag.scrap_alloy;
-
     let inst = this.gearInstances[key];
     if (!inst) {
       const base = ITEMS[key];
       if (!base) return null;
       const uid = `gear_${Date.now().toString(36)}_${nextGearUid++}`;
+      const carryEnh = this.baseEnhancements[key] || 0;
       inst = {
         uid,
         baseId: key,
         slot: base.slot,
         rarity: base.rarity,
-        upgradeLevel: this.baseEnhancements[key] || 0,
+        upgradeLevel: carryEnh,
         affix: null,
       };
+      // Consume base item copy & move enhancement level onto the newly reforged instance (no duplication!)
+      if ((this.bag[key] || 0) > 0) {
+        this.bag[key] -= 1;
+        if (this.bag[key] <= 0) delete this.bag[key];
+      }
+      delete this.baseEnhancements[key];
       this.gearInstances[uid] = inst;
       this.equipped[slot] = uid;
     }
+
+    this.shards -= costShards;
+    this.bag.scrap_alloy -= costAlloy;
+    if (this.bag.scrap_alloy <= 0) delete this.bag.scrap_alloy;
 
     const rIdx = Math.max(0, RARITY_ORDER.indexOf(inst.rarity || 'common'));
     const tmpl = LOOT_AFFIXES[Math.floor(Math.random() * LOOT_AFFIXES.length)];
@@ -772,7 +817,6 @@ export class InventorySystem {
     } else if (deal.kind === 'bundle') {
       this.addItem(deal.targetId, deal.qty || 1);
     }
-    this._emit();
     return deal;
   }
 
@@ -921,7 +965,7 @@ export class InventorySystem {
     const cdr = Math.min(0.52, cm.cdr + tm.cdr + am.cdr + bm.cdrBonus + affixBonus.cdr / 100);
     const skillPower = (1 + tm.skillPct + am.skillPct + (gearSum.skillPower + affixBonus.skillPower) / 100) * cm.skillMult;
     const moveSpeedMult = 1 + tm.moveSpeedPct + am.moveSpeedPct + bm.moveSpeedPct + (gearSum.moveSpeed + affixBonus.moveSpeed) / 100;
-    const lootMult = 1 + tm.lootPct + am.lootPct + (rankIndex >= 3 ? 0.1 : rankIndex >= 2 ? 0.05 : 0);
+    const lootMult = 1 + tm.lootPct + am.lootPct + (rankIndex >= 4 ? 0.15 : rankIndex >= 3 ? 0.1 : rankIndex >= 2 ? 0.05 : 0);
 
     return {
       maxHp,
@@ -957,21 +1001,45 @@ export class InventorySystem {
       lockedKeys: [...this.lockedKeys],
       stash: JSON.parse(JSON.stringify(this.stash)),
       loadouts: JSON.parse(JSON.stringify(this.loadouts)),
+      activeBuffs: JSON.parse(JSON.stringify(this.activeBuffs)),
+      blackMarketDeals: JSON.parse(JSON.stringify(this.blackMarketDeals)),
+      blackMarketNextRefresh: this.blackMarketNextRefresh,
     };
   }
 
   deserialize(data) {
-    if (!data) return;
-    if (typeof data.shards === 'number') this.shards = data.shards;
-    if (typeof data.bagCapacity === 'number') this.bagCapacity = Math.max(48, Math.min(96, data.bagCapacity));
-    if (data.bag && typeof data.bag === 'object') this.bag = { ...data.bag };
+    if (!data || typeof data !== 'object') return;
+    if (Number.isFinite(Number(data.shards))) this.shards = Math.max(0, Math.floor(Number(data.shards)));
+    if (Number.isFinite(Number(data.bagCapacity))) {
+      this.bagCapacity = Math.max(48, Math.min(96, Math.floor(Number(data.bagCapacity))));
+    }
+    if (data.bag && typeof data.bag === 'object') {
+      const cleanBag = {};
+      for (const [k, v] of Object.entries(data.bag)) {
+        const n = Number(v);
+        if (ITEMS[k] && Number.isFinite(n) && n > 0) cleanBag[k] = Math.floor(n);
+      }
+      this.bag = cleanBag;
+    }
     if (data.baseEnhancements && typeof data.baseEnhancements === 'object') {
-      this.baseEnhancements = { ...data.baseEnhancements };
+      const cleanEnh = {};
+      for (const [k, v] of Object.entries(data.baseEnhancements)) {
+        const n = Number(v);
+        if (ITEMS[k] && Number.isFinite(n) && n > 0) cleanEnh[k] = Math.min(5, Math.floor(n));
+      }
+      this.baseEnhancements = cleanEnh;
     }
     if (data.gearInstances && typeof data.gearInstances === 'object') {
       this.gearInstances = JSON.parse(JSON.stringify(data.gearInstances));
     }
-    if (data.gems && typeof data.gems === 'object') this.gems = { ...data.gems };
+    if (data.gems && typeof data.gems === 'object') {
+      const cleanGems = {};
+      for (const [k, v] of Object.entries(data.gems)) {
+        const n = Number(v);
+        if (ISOTOPE_GEMS[k] && Number.isFinite(n) && n > 0) cleanGems[k] = Math.floor(n);
+      }
+      this.gems = cleanGems;
+    }
     if (data.socketedGems && typeof data.socketedGems === 'object') {
       this.socketedGems = {
         weapon: null, armor: null, respirator: null, gloves: null, boots: null, relic: null,
@@ -989,11 +1057,26 @@ export class InventorySystem {
     if (Array.isArray(data.loadouts)) {
       this.loadouts = [data.loadouts[0] || null, data.loadouts[1] || null, data.loadouts[2] || null];
     }
+    if (data.activeBuffs && typeof data.activeBuffs === 'object') {
+      const cleanBuffs = {};
+      for (const [id, b] of Object.entries(data.activeBuffs)) {
+        if (b && Number.isFinite(Number(b.remaining)) && Number(b.remaining) > 0) {
+          cleanBuffs[id] = { ...b, remaining: Number(b.remaining) };
+        }
+      }
+      this.activeBuffs = cleanBuffs;
+    }
+    if (Array.isArray(data.blackMarketDeals) && data.blackMarketDeals.length > 0 && Number.isFinite(Number(data.blackMarketNextRefresh))) {
+      this.blackMarketDeals = JSON.parse(JSON.stringify(data.blackMarketDeals));
+      this.blackMarketNextRefresh = Number(data.blackMarketNextRefresh);
+    }
 
-    // Auto-migrate v2/v3/v4 saves: guarantee starter Gloves, Boots, Relic exist!
+    // Auto-migrate v2/v3/v4 saves: guarantee starter Gloves, Boots, Relic exist & reject stashed UIDs!
     const nextEq = { ...STARTER_EQUIP, ...(data.equipped || {}) };
     for (const slot of EQUIP_SLOTS) {
-      if (!this.getItemDef(nextEq[slot])) {
+      const candidate = nextEq[slot];
+      const inStash = Boolean(this.stash.gearInstances[candidate]);
+      if (inStash || !this.getItemDef(candidate)) {
         nextEq[slot] = STARTER_EQUIP[slot];
       }
       const starterId = STARTER_EQUIP[slot];

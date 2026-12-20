@@ -11,7 +11,7 @@ import {
   PLAYER_TITLES,
   DIFFICULTIES,
   SUIT_PRESETS,
-} from '../data/GameData.js?v=5.0';
+} from '../data/GameData.js?v=5.1';
 
 export class ProgressionSystem {
   constructor(inventory, sound, hud) {
@@ -112,11 +112,39 @@ export class ProgressionSystem {
     return Math.max(0, this.getTotalAttrPoints() - this.getSpentAttrPoints());
   }
 
+  resetAll() {
+    this.characterName = 'Runner-01';
+    this.classId = 'vanguard';
+    this.weaponStyle = 'greatsword';
+    this.suitPreset = 'ranger';
+    this.difficulty = 'normal';
+    this.activeTitleId = 't_drifter';
+    this.riftsCleared = 0;
+    this.riftClearsById = {};
+    this.skiffTier = 1;
+    this.skiffSkin = 'standard';
+    this.unlockedSkins = new Set(['standard']);
+    this.droneTier = 1;
+    this.droneMode = 'laser';
+    this.talents = Object.fromEntries(TALENTS.map((t) => [t.id, 0]));
+    this.attributes = { str: 0, agi: 0, vit: 0, tech: 0, luck: 0 };
+    this.discoveredWaypoints = new Set(WAYPOINTS.filter((w) => w.unlockedByDefault).map((w) => w.id));
+    this.reputation = 0;
+    this.bounties = {};
+    for (const b of BOUNTIES) this.bounties[b.id] = { progress: 0, completions: 0 };
+    this.achievements = {};
+    for (const a of ACHIEVEMENTS) this.achievements[a.id] = { progress: 0, unlocked: false };
+    this.bestiary = {};
+    this.killStreak = 0;
+    this.killStreakTimer = 0;
+    this._emit();
+  }
+
   investAttribute(attrId, amount = 1) {
-    if (!(attrId in this.attributes)) return false;
+    if (!Object.hasOwn(this.attributes, attrId)) return false;
     const avail = this.getAvailableAttrPoints();
     if (avail <= 0) return false;
-    const spend = Math.min(avail, Math.max(1, amount));
+    const spend = Math.min(avail, Math.max(1, Math.floor(Number(amount) || 1)));
     this.attributes[attrId] += spend;
     this.player?.syncStatsAndVisuals();
     this.sound?.playCraft();
@@ -438,48 +466,64 @@ export class ProgressionSystem {
 
   deserialize(data) {
     if (!data || typeof data !== 'object') return;
-    if (typeof data.characterName === 'string' && data.characterName.trim()) this.characterName = data.characterName.trim().slice(0, 18);
-    if (data.classId && CLASSES[data.classId]) this.classId = data.classId;
-    if (data.weaponStyle && WEAPON_STYLES[data.weaponStyle]) this.weaponStyle = data.weaponStyle;
+    if (typeof data.characterName === 'string' && data.characterName.trim()) {
+      this.characterName = data.characterName.trim().slice(0, 18);
+    }
+    if (data.classId && Object.hasOwn(CLASSES, data.classId)) this.classId = data.classId;
+    if (data.weaponStyle && Object.hasOwn(WEAPON_STYLES, data.weaponStyle)) this.weaponStyle = data.weaponStyle;
     if (data.suitPreset && SUIT_PRESETS.find((p) => p.id === data.suitPreset)) this.suitPreset = data.suitPreset;
-    if (data.difficulty && DIFFICULTIES[data.difficulty]) this.difficulty = data.difficulty;
-    if (data.activeTitleId && PLAYER_TITLES.find((t) => t.id === data.activeTitleId)) this.activeTitleId = data.activeTitleId;
-    if (typeof data.riftsCleared === 'number') this.riftsCleared = Math.max(0, data.riftsCleared);
-    if (data.riftClearsById && typeof data.riftClearsById === 'object') this.riftClearsById = { ...data.riftClearsById };
-    if (typeof data.skiffTier === 'number') this.skiffTier = Math.max(1, Math.min(5, data.skiffTier));
-    if (data.skiffSkin && SKIFF_SKINS[data.skiffSkin]) this.skiffSkin = data.skiffSkin;
-    if (Array.isArray(data.unlockedSkins)) this.unlockedSkins = new Set(['standard', ...data.unlockedSkins]);
-    if (typeof data.droneTier === 'number') this.droneTier = Math.max(1, Math.min(5, data.droneTier));
-    if (data.droneMode && DRONE_MODES[data.droneMode]) this.droneMode = data.droneMode;
+    if (data.difficulty && Object.hasOwn(DIFFICULTIES, data.difficulty)) this.difficulty = data.difficulty;
+    if (Number.isFinite(Number(data.riftsCleared))) this.riftsCleared = Math.max(0, Math.floor(Number(data.riftsCleared)));
+    if (data.riftClearsById && typeof data.riftClearsById === 'object') {
+      const clean = {};
+      for (const [k, v] of Object.entries(data.riftClearsById)) {
+        if (Number.isFinite(Number(v)) && Number(v) > 0) clean[k] = Math.floor(Number(v));
+      }
+      this.riftClearsById = clean;
+    }
+    if (Number.isFinite(Number(data.skiffTier))) this.skiffTier = Math.max(1, Math.min(5, Math.floor(Number(data.skiffTier))));
+    if (Array.isArray(data.unlockedSkins)) {
+      this.unlockedSkins = new Set(['standard', ...data.unlockedSkins.filter((s) => Object.hasOwn(SKIFF_SKINS, s))]);
+    }
+    if (data.skiffSkin && Object.hasOwn(SKIFF_SKINS, data.skiffSkin) && this.unlockedSkins.has(data.skiffSkin)) {
+      this.skiffSkin = data.skiffSkin;
+    }
+    if (Number.isFinite(Number(data.droneTier))) this.droneTier = Math.max(1, Math.min(5, Math.floor(Number(data.droneTier))));
+    if (data.droneMode && Object.hasOwn(DRONE_MODES, data.droneMode)) this.droneMode = data.droneMode;
     if (data.talents && typeof data.talents === 'object') {
       for (const t of TALENTS) {
-        if (typeof data.talents[t.id] === 'number') {
-          this.talents[t.id] = Math.max(0, Math.min(t.maxRank, data.talents[t.id]));
+        const val = Number(data.talents[t.id]);
+        if (Number.isFinite(val)) {
+          this.talents[t.id] = Math.max(0, Math.min(t.maxRank, Math.floor(val)));
         }
       }
     }
     if (data.attributes && typeof data.attributes === 'object') {
       for (const k of ['str', 'agi', 'vit', 'tech', 'luck']) {
-        if (typeof data.attributes[k] === 'number') {
-          this.attributes[k] = Math.max(0, Math.floor(data.attributes[k]));
+        const val = Number(data.attributes[k]);
+        if (Number.isFinite(val)) {
+          this.attributes[k] = Math.max(0, Math.floor(val));
         }
       }
     } else {
       this.attributes = { str: 0, agi: 0, vit: 0, tech: 0, luck: 0 };
     }
+    const validWpIds = new Set(WAYPOINTS.map((w) => w.id));
     if (Array.isArray(data.discoveredWaypoints)) {
       this.discoveredWaypoints = new Set([
         ...WAYPOINTS.filter((w) => w.unlockedByDefault).map((w) => w.id),
-        ...data.discoveredWaypoints,
+        ...data.discoveredWaypoints.filter((id) => validWpIds.has(id)),
       ]);
     }
-    if (typeof data.reputation === 'number') this.reputation = Math.max(0, data.reputation);
+    if (Number.isFinite(Number(data.reputation))) this.reputation = Math.max(0, Math.floor(Number(data.reputation)));
     if (data.bounties && typeof data.bounties === 'object') {
       for (const b of BOUNTIES) {
         if (data.bounties[b.id]) {
+          const p = Number(data.bounties[b.id].progress);
+          const c = Number(data.bounties[b.id].completions);
           this.bounties[b.id] = {
-            progress: Math.min(b.required, data.bounties[b.id].progress || 0),
-            completions: data.bounties[b.id].completions || 0,
+            progress: Number.isFinite(p) ? Math.max(0, Math.min(b.required, Math.floor(p))) : 0,
+            completions: Number.isFinite(c) ? Math.max(0, Math.floor(c)) : 0,
           };
         }
       }
@@ -487,15 +531,23 @@ export class ProgressionSystem {
     if (data.achievements && typeof data.achievements === 'object') {
       for (const a of ACHIEVEMENTS) {
         if (data.achievements[a.id]) {
+          const p = Number(data.achievements[a.id].progress);
           this.achievements[a.id] = {
-            progress: Math.min(a.required, data.achievements[a.id].progress || 0),
+            progress: Number.isFinite(p) ? Math.max(0, Math.min(a.required, Math.floor(p))) : 0,
             unlocked: Boolean(data.achievements[a.id].unlocked),
           };
         }
       }
     }
     if (data.bestiary && typeof data.bestiary === 'object') {
-      this.bestiary = { ...data.bestiary };
+      const cleanBest = {};
+      for (const [k, v] of Object.entries(data.bestiary)) {
+        if (Number.isFinite(Number(v)) && Number(v) > 0) cleanBest[k] = Math.floor(Number(v));
+      }
+      this.bestiary = cleanBest;
+    }
+    if (data.activeTitleId && PLAYER_TITLES.find((t) => t.id === data.activeTitleId)) {
+      this.activeTitleId = this.isTitleUnlocked(data.activeTitleId) ? data.activeTitleId : 't_drifter';
     }
     this._emit();
   }

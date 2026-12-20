@@ -74,6 +74,7 @@ export class GraphicsSettings {
     this.targets = null;
     this.envMapTexture = null;
     this.defaultPresetName = isSoftwareGpu ? 'low' : isMobile ? 'medium' : 'high';
+    this.targetHemiIntensity = 1.18;
     this.state = this._load();
   }
 
@@ -83,13 +84,23 @@ export class GraphicsSettings {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return base;
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        return { ...base, ...parsed };
+      if (!parsed || typeof parsed !== 'object') return base;
+      const merged = { ...base };
+      if (['low', 'medium', 'high', 'ultra', 'custom'].includes(parsed.preset)) merged.preset = parsed.preset;
+      if (['off', 'low', 'med', 'high'].includes(parsed.shadows)) merged.shadows = parsed.shadows;
+      if (['off', 'low', 'med', 'full'].includes(parsed.particles)) merged.particles = parsed.particles;
+      if (['off', 'half', 'full'].includes(parsed.foliage)) merged.foliage = parsed.foliage;
+      if (Number.isFinite(Number(parsed.renderScale))) merged.renderScale = THREE.MathUtils.clamp(Number(parsed.renderScale), 0.5, 2.0);
+      if (Number.isFinite(Number(parsed.fov))) merged.fov = THREE.MathUtils.clamp(Number(parsed.fov), 48, 78);
+      if (Number.isFinite(Number(parsed.exposure))) merged.exposure = THREE.MathUtils.clamp(Number(parsed.exposure), 0.75, 1.55);
+      if (Number.isFinite(Number(parsed.bloomStrength))) merged.bloomStrength = THREE.MathUtils.clamp(Number(parsed.bloomStrength), 0.0, 1.5);
+      for (const bk of ['bloom', 'ibl', 'cameraShake', 'showFps', 'atmosphereShaders']) {
+        if (typeof parsed[bk] === 'boolean' && bk in merged) merged[bk] = parsed[bk];
       }
+      return merged;
     } catch {
-      // ignore corrupted storage
+      return base;
     }
-    return base;
   }
 
   save() {
@@ -116,7 +127,6 @@ export class GraphicsSettings {
   applyPreset(presetName) {
     const p = GFX_PRESETS[presetName];
     if (!p) return;
-    // Preserve user's FPS counter preference & FOV/Exposure if already customized? Resetting all graphics options cleanly
     const keepFps = this.state.showFps;
     this.state = { ...p, showFps: keepFps };
     this.save();
@@ -138,6 +148,24 @@ export class GraphicsSettings {
       this.state.preset = 'custom';
     }
     this.save();
+
+    // Lightweight fast-path for slider drags so we don't rebuild shadow maps & resize buffers per input tick
+    if (this.targets && (key === 'fov' || key === 'exposure' || key === 'bloomStrength')) {
+      if (key === 'fov') {
+        const clampedFov = THREE.MathUtils.clamp(Number.isFinite(Number(value)) ? Number(value) : 58, 48, 78);
+        this.targets.camera.fov = clampedFov;
+        this.targets.camera.updateProjectionMatrix();
+      } else if (key === 'exposure') {
+        const exp = THREE.MathUtils.clamp(Number.isFinite(Number(value)) ? Number(value) : 1.18, 0.75, 1.55);
+        this.targets.postProcessor.exposure = exp;
+      } else if (key === 'bloomStrength') {
+        const bs = THREE.MathUtils.clamp(Number.isFinite(Number(value)) ? Number(value) : 0.75, 0.0, 1.5);
+        this.targets.postProcessor.bloomStrength = bs;
+      }
+      this._emit();
+      return;
+    }
+
     this.applyAll();
     this._emit();
   }
@@ -173,7 +201,8 @@ export class GraphicsSettings {
     renderer.setSize(w, h);
 
     // 2. Camera FOV
-    const clampedFov = THREE.MathUtils.clamp(Number(s.fov) || 58, 48, 78);
+    const fovNum = Number(s.fov);
+    const clampedFov = THREE.MathUtils.clamp(Number.isFinite(fovNum) ? fovNum : 58, 48, 78);
     if (camera.fov !== clampedFov) {
       camera.fov = clampedFov;
       camera.updateProjectionMatrix();
@@ -211,11 +240,13 @@ export class GraphicsSettings {
       }
       scene.environment = this.envMapTexture;
       scene.environmentIntensity = 0.85;
+      this.targetHemiIntensity = 1.18;
       hemiLight.intensity = 1.18;
       if (!rimLight.parent) scene.add(rimLight);
       rimLight.intensity = 0.74;
     } else {
       scene.environment = null;
+      this.targetHemiIntensity = 1.62;
       hemiLight.intensity = 1.62;
       if (s.preset === 'low' || this.isSoftwareGpu) {
         if (rimLight.parent) scene.remove(rimLight);
@@ -226,8 +257,10 @@ export class GraphicsSettings {
     }
 
     // 5. HDR Bloom & Exposure
-    const exposure = THREE.MathUtils.clamp(Number(s.exposure) || 1.18, 0.75, 1.55);
-    const bloomStrength = THREE.MathUtils.clamp(Number(s.bloomStrength) || 0.75, 0.1, 1.5);
+    const expNum = Number(s.exposure);
+    const bsNum = Number(s.bloomStrength);
+    const exposure = THREE.MathUtils.clamp(Number.isFinite(expNum) ? expNum : 1.18, 0.75, 1.55);
+    const bloomStrength = THREE.MathUtils.clamp(Number.isFinite(bsNum) ? bsNum : 0.75, 0.0, 1.5);
     postProcessor.exposure = exposure;
     postProcessor.bloomStrength = bloomStrength;
     postProcessor.setEnabled(Boolean(s.bloom));

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createNpcMesh } from '../world/ProceduralAssets.js';
+import { createNpcMesh } from '../world/ProceduralAssets.js?v=5.1';
 
 export class NpcManager {
   constructor(scene, terrain) {

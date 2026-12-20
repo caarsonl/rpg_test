@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createResourceNodeMesh } from '../world/ProceduralAssets.js';
+import { createResourceNodeMesh } from '../world/ProceduralAssets.js?v=5.1';
 
 export class HarvestSystem {
   constructor(scene, terrain, sound, hud, inventory, quests, vfx = null) {
@@ -16,22 +16,31 @@ export class HarvestSystem {
     this.channelProgress = 0;
     this.tickTimer = 0;
     this.moteTimer = 0;
-    this.holdingInteract = false;
+    this.heldKeys = new Set();
     this.touchHolding = false;
     this.hasTarget = false;
 
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyE' || e.code === 'KeyF') this.holdingInteract = true;
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.code === 'KeyE' || e.code === 'KeyF') this.heldKeys.add(e.code);
     });
     window.addEventListener('keyup', (e) => {
-      if (e.code === 'KeyE' || e.code === 'KeyF') this.holdingInteract = false;
+      if (e.code === 'KeyE' || e.code === 'KeyF') this.heldKeys.delete(e.code);
     });
     window.addEventListener('blur', () => {
-      this.holdingInteract = false;
+      this.heldKeys.clear();
       this.touchHolding = false;
     });
 
     this._spawnInitialWorldNodes();
+  }
+
+  get holdingInteract() {
+    return this.heldKeys.size > 0;
+  }
+
+  set holdingInteract(v) {
+    if (!v) this.heldKeys.clear();
   }
 
   _spawnInitialWorldNodes() {
@@ -100,6 +109,26 @@ export class HarvestSystem {
     return 0xc4ff5e;
   }
 
+  _disposeMesh(root) {
+    const seenGeo = new Set();
+    const seenMat = new Set();
+    root.traverse((obj) => {
+      if (obj.geometry && !seenGeo.has(obj.geometry)) {
+        seenGeo.add(obj.geometry);
+        obj.geometry.dispose();
+      }
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m && !seenMat.has(m)) {
+            seenMat.add(m);
+            m.dispose();
+          }
+        }
+      }
+    });
+  }
+
   _completeHarvest(node) {
     const labelPos = node.position.clone().add(new THREE.Vector3(0, 1.6, 0));
 
@@ -118,7 +147,8 @@ export class HarvestSystem {
       for (const [itemId, qty] of Object.entries(node.customDrop.items || {})) {
         this.inventory.addItem(itemId, qty);
         this.quests?.recordEvent('harvest', itemId, qty);
-        parts.push(`+${qty} ${itemId.replace('_', ' ')}`);
+        const pretty = this.inventory.getItemDef?.(itemId)?.name || itemId.replaceAll('_', ' ');
+        parts.push(`+${qty} ${pretty}`);
       }
       if (node.customDrop.shards) {
         this.inventory.addShards(node.customDrop.shards);
@@ -138,6 +168,7 @@ export class HarvestSystem {
 
     if (node.oneShot) {
       this.scene.remove(node.mesh);
+      this._disposeMesh(node.mesh);
       this.nodes = this.nodes.filter((n) => n !== node);
     } else {
       node.depleted = true;

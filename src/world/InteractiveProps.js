@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RARITY_COLORS } from '../data/GameData.js';
+import { RARITY_COLORS, ITEMS } from '../data/GameData.js?v=5.1';
 
 export class InteractiveProps {
   constructor(scene, terrain, sound, hud, inventory, progression, vfx) {
@@ -15,6 +15,8 @@ export class InteractiveProps {
     this.chests = [];
     this.lootDrops = [];
     this.nearestChest = null;
+    this.lootOrbGeo = new THREE.OctahedronGeometry(0.38, 0);
+    this.lootBeamGeo = new THREE.CylinderGeometry(0.08, 0.28, 1.0, 8, 1, true);
 
     this._buildBarrels();
     this._buildChests();
@@ -256,7 +258,7 @@ export class InteractiveProps {
     );
 
     const orb = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.38, 0),
+      this.lootOrbGeo,
       new THREE.MeshBasicMaterial({ color: col }),
     );
     orb.position.y = 0.65;
@@ -264,7 +266,7 @@ export class InteractiveProps {
 
     const beamHeight = gear ? 6.2 : 3.2;
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.28, beamHeight, 8, 1, true),
+      this.lootBeamGeo,
       new THREE.MeshBasicMaterial({
         color: col,
         transparent: true,
@@ -274,6 +276,7 @@ export class InteractiveProps {
         side: THREE.DoubleSide,
       }),
     );
+    beam.scale.y = beamHeight;
     beam.position.y = beamHeight * 0.5;
     group.add(beam);
 
@@ -281,6 +284,7 @@ export class InteractiveProps {
     this.lootDrops.push({
       mesh: group,
       orb,
+      beam,
       position: group.position.clone(),
       shards,
       items,
@@ -288,6 +292,33 @@ export class InteractiveProps {
       colHex,
       life: 65,
     });
+  }
+
+  _disposeLootDrop(drop) {
+    this.scene.remove(drop.mesh);
+    drop.orb?.material?.dispose();
+    drop.beam?.material?.dispose();
+  }
+
+  collectAllInRift(player) {
+    for (let i = this.lootDrops.length - 1; i >= 0; i--) {
+      const drop = this.lootDrops[i];
+      if (drop.position.z > 290) {
+        this._collectLoot(drop, player);
+        this._disposeLootDrop(drop);
+        this.lootDrops.splice(i, 1);
+      }
+    }
+  }
+
+  clearRiftDrops() {
+    for (let i = this.lootDrops.length - 1; i >= 0; i--) {
+      const drop = this.lootDrops[i];
+      if (drop.position.z > 290) {
+        this._disposeLootDrop(drop);
+        this.lootDrops.splice(i, 1);
+      }
+    }
   }
 
   _collectLoot(drop, player) {
@@ -301,7 +332,7 @@ export class InteractiveProps {
     if (drop.items) {
       for (const [id, qty] of Object.entries(drop.items)) {
         this.inventory.addItem(id, qty);
-        parts.push(`+${qty} ${id}`);
+        parts.push(`+${qty} ${ITEMS[id]?.name || id.replaceAll('_', ' ')}`);
       }
     }
     if (drop.gear) {
@@ -358,22 +389,23 @@ export class InteractiveProps {
       drop.orb.rotation.y += dt * 3.0;
       drop.orb.position.y = 0.65 + Math.sin(elapsed * 4 + i) * 0.16;
 
-      const dPlayer = drop.position.distanceTo(player.position);
-      const dDrone = dronePos ? drop.position.distanceTo(dronePos) : 999;
+      const dPlayer = Math.hypot(drop.position.x - player.position.x, drop.position.z - player.position.z);
+      const dDrone = dronePos ? Math.hypot(drop.position.x - dronePos.x, drop.position.z - dronePos.z) : 999;
 
       // Magnetic pull within 9.5 units
-      if (!player.isDead && (dPlayer < 9.5 || dDrone < 8.0)) {
+      if (!player.isDead && !player.uiModalOpen && (dPlayer < 9.5 || dDrone < 8.0)) {
         const pullDir = player.position.clone().sub(drop.position).setY(0).normalize();
         drop.position.addScaledVector(pullDir, Math.min(dPlayer, 15 * dt));
-        drop.mesh.position.set(drop.position.x, this.terrain.getHeight(drop.position.x, drop.position.z), drop.position.z);
+        drop.position.y = this.terrain.getHeight(drop.position.x, drop.position.z);
+        drop.mesh.position.copy(drop.position);
       }
 
-      if (!player.isDead && dPlayer < 2.2) {
+      if (!player.isDead && !player.uiModalOpen && dPlayer < 2.2) {
         this._collectLoot(drop, player);
-        this.scene.remove(drop.mesh);
+        this._disposeLootDrop(drop);
         this.lootDrops.splice(i, 1);
       } else if (drop.life <= 0) {
-        this.scene.remove(drop.mesh);
+        this._disposeLootDrop(drop);
         this.lootDrops.splice(i, 1);
       }
     }

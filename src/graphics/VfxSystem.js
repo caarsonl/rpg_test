@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createSoftGlowTexture } from './PbrTextures.js';
 
 const PARTICLE_VERT = `
+  uniform float uPixelRatio;
   attribute float aSize;
   attribute float aAlpha;
   varying vec3 vColor;
@@ -11,7 +12,7 @@ const PARTICLE_VERT = `
     vColor = color;
     vAlpha = aAlpha;
     vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = aSize * (320.0 / max(1.0, -mvPos.z));
+    gl_PointSize = aSize * uPixelRatio * (320.0 / max(1.0, -mvPos.z));
     gl_Position = projectionMatrix * mvPos;
   }
 `;
@@ -32,6 +33,7 @@ class ParticlePool {
   constructor(scene, maxCount, additive = true) {
     this.maxCount = maxCount;
     this.cursor = 0;
+    this.enabled = true;
 
     this.positions = new Float32Array(maxCount * 3);
     this.colors = new Float32Array(maxCount * 3);
@@ -58,6 +60,7 @@ class ParticlePool {
     const mat = new THREE.ShaderMaterial({
       uniforms: {
         uMap: { value: createSoftGlowTexture() },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
       },
       vertexShader: PARTICLE_VERT,
       fragmentShader: PARTICLE_FRAG,
@@ -84,6 +87,7 @@ class ParticlePool {
     drag = 0.96,
     alpha = 1.0,
   }) {
+    if (!this.enabled) return;
     const i = this.cursor;
     this.cursor = (this.cursor + 1) % this.maxCount;
 
@@ -181,8 +185,14 @@ export class VfxSystem {
     this.particleLevel = s.particles || 'full';
     this.cameraShakeEnabled = s.cameraShake !== false;
     const vis = this.particleLevel !== 'off';
+    const smokeVis = vis && this.particleLevel !== 'low';
+    this.glowPool.enabled = vis;
+    this.smokePool.enabled = smokeVis;
     this.glowPool.points.visible = vis;
-    this.smokePool.points.visible = vis && this.particleLevel !== 'low';
+    this.smokePool.points.visible = smokeVis;
+    const dpr = Math.min(window.devicePixelRatio || 1, Number.isFinite(Number(s.renderScale)) ? Number(s.renderScale) : 2);
+    this.glowPool.points.material.uniforms.uPixelRatio.value = Math.max(0.5, dpr);
+    this.smokePool.points.material.uniforms.uPixelRatio.value = Math.max(0.5, dpr);
     if (!this.cameraShakeEnabled) {
       this.clearCameraShake();
     }
@@ -220,6 +230,7 @@ export class VfxSystem {
   }
 
   spawnShockwave(pos, maxRadius = 4.0, color = 0x7effe0, duration = 0.42) {
+    if (this.particleLevel === 'off') return;
     const mat = new THREE.MeshBasicMaterial({
       color,
       transparent: true,
@@ -234,6 +245,55 @@ export class VfxSystem {
     mesh.scale.setScalar(0.3);
     this.scene.add(mesh);
     this.rings.push({ mesh, life: duration, maxLife: duration, maxRadius });
+  }
+
+  spawnDeathBurst(pos, isBoss = false) {
+    const glowCount = isBoss ? 48 : 20;
+    const smokeCount = isBoss ? 18 : 6;
+    const primary = isBoss ? 0xd966ff : 0x9eff57;
+    const secondary = isBoss ? 0xffe45c : 0x62e89d;
+
+    for (let i = 0; i < glowCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = (isBoss ? 5.5 : 2.6) + Math.random() * (isBoss ? 8.5 : 4.2);
+      this.glowPool.emit({
+        x: pos.x + (Math.random() - 0.5) * 0.6,
+        y: pos.y + 0.6 + Math.random() * (isBoss ? 1.4 : 0.7),
+        z: pos.z + (Math.random() - 0.5) * 0.6,
+        vx: Math.cos(a) * spd,
+        vy: 2.2 + Math.random() * (isBoss ? 7.5 : 4.0),
+        vz: Math.sin(a) * spd,
+        color: i % 3 === 0 ? secondary : primary,
+        size: isBoss ? 0.68 : 0.42,
+        endSize: 0.05,
+        life: 0.38 + Math.random() * (isBoss ? 0.55 : 0.3),
+        gravity: -10,
+        drag: 0.93,
+        alpha: 1.0,
+      });
+    }
+    for (let i = 0; i < smokeCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 1.0 + Math.random() * (isBoss ? 3.5 : 1.8);
+      this.smokePool.emit({
+        x: pos.x + (Math.random() - 0.5) * 0.8,
+        y: pos.y + 0.5,
+        z: pos.z + (Math.random() - 0.5) * 0.8,
+        vx: Math.cos(a) * spd,
+        vy: 1.2 + Math.random() * 2.0,
+        vz: Math.sin(a) * spd,
+        color: isBoss ? 0x3b2646 : 0x344634,
+        size: isBoss ? 1.2 : 0.75,
+        endSize: isBoss ? 3.0 : 1.8,
+        life: isBoss ? 1.2 : 0.8,
+        gravity: 0.4,
+        drag: 0.96,
+        alpha: 0.55,
+      });
+    }
+    this.spawnShockwave(pos, isBoss ? 9.5 : 3.2, primary, isBoss ? 0.65 : 0.36);
+    this.triggerFlash({ x: pos.x, y: pos.y + 1.0, z: pos.z }, primary, isBoss ? 14 : 7, isBoss ? 0.34 : 0.18);
+    if (isBoss) this.addCameraShake(0.22, pos, 36);
   }
 
   spawnHitSparks(pos, color = 0xffe07a, isCrit = false) {

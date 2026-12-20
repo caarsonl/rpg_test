@@ -6,7 +6,7 @@ import {
   createContactShadowTexture,
   createSoftGlowTexture,
 } from '../graphics/PbrTextures.js';
-import { StaticBatcher } from '../graphics/GeometryMerge.js';
+import { StaticBatcher } from '../graphics/GeometryMerge.js?v=5.1';
 
 export function createGroundTexture() {
   return createGroundPbr().map;
@@ -585,12 +585,9 @@ export function createEnemyMesh(kind = 'stalker') {
   jaw.rotation.x = 0.12;
   headGroup.add(jaw);
 
-  for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.075, 0.16), spineMat);
-    eye.position.set(side * 0.22, 0.14, 0.18);
-    eye.rotation.y = side * 0.25;
-    headGroup.add(eye);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: cfg.glow });
 
+  for (const side of [-1, 1]) {
     const tuskLen = cfg.bulky ? 0.56 : 0.24;
     const tusk = new THREE.Mesh(new THREE.ConeGeometry(cfg.bulky ? 0.095 : 0.05, tuskLen, 5), spineMat);
     tusk.rotation.x = Math.PI * 0.35;
@@ -638,6 +635,15 @@ export function createEnemyMesh(kind = 'stalker') {
   const batch = new StaticBatcher();
   batch.addGroup(tmpBody);
   batch.buildInto(body);
+
+  // Unbatched glowing eyes so EnemyManager can dynamically telegraph windups & hit flashes
+  const eyeGeo = new THREE.BoxGeometry(0.14, 0.075, 0.16);
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(eyeGeo, eyeMat);
+    eye.position.set(side * 0.22, 1.08 + 0.14, 1.02 + 0.18);
+    eye.rotation.y = side * 0.25;
+    body.add(eye);
+  }
 
   // Articulated swaying tail
   const tail = new THREE.Group();
@@ -692,7 +698,7 @@ export function createEnemyMesh(kind = 'stalker') {
 
   body.scale.setScalar(cfg.scale);
 
-  return { root, body, legs, tail, hideMat, spineMat, baseGlow: cfg.glow, scale: cfg.scale };
+  return { root, body, legs, tail, hideMat, spineMat, eyeMat, baseGlow: cfg.glow, scale: cfg.scale };
 }
 
 export function createResourceNodeMesh(kind) {

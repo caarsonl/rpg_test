@@ -9,8 +9,8 @@ import {
   createNuclearSignTexture,
   createToxicMistTexture,
 } from '../graphics/PbrTextures.js';
-import { StaticBatcher } from '../graphics/GeometryMerge.js';
-import { ZONES, WAYPOINTS, WORLD_RADIUS, RAID_RIFTS } from '../data/GameData.js';
+import { StaticBatcher } from '../graphics/GeometryMerge.js?v=5.1';
+import { ZONES, WAYPOINTS, WORLD_RADIUS, RAID_RIFTS } from '../data/GameData.js?v=5.1';
 
 const SHIELD_DOME_VERT = `
   varying vec2 vUv;
@@ -37,7 +37,7 @@ const SHIELD_DOME_FRAG = `
     float gateW = smoothstep(2.6, 4.8, length(vPos.xz - vec2(-r, 0.0)));
     float gateMask = gateN * gateS * gateE * gateW;
 
-    float vFade = smoothstep(1.0, 0.05, vUv.y);
+    float vFade = 1.0 - smoothstep(0.05, 1.0, vUv.y);
     float baseGlow = exp(-vUv.y * 5.0);
     float scan = pow(sin(vUv.y * 12.0 - uTime * 2.4) * 0.5 + 0.5, 4.0);
     float grid = step(0.92, fract(vUv.x * 56.0)) * 0.35 + step(0.90, fract(vUv.y * 8.0)) * 0.35;
@@ -257,7 +257,7 @@ export class Terrain {
   }
 
   getRadiationRate(pos, stormActive = false) {
-    if (this.isInSafeZone(pos)) return 0;
+    if (pos.z > 290 || this.isInSafeZone(pos)) return 0;
     let total = 0;
     for (const rz of this.radZones) {
       const d = Math.hypot(pos.x - rz.x, pos.z - rz.z);
@@ -834,7 +834,11 @@ export class Terrain {
       box.rotation.y = c.rot;
       box.castShadow = true;
       this.staticRoot.add(box);
-      this._addBoxObstacle(c.x, c.z, 3.3, 2.2, '#875743');
+      const cosR = Math.abs(Math.cos(c.rot));
+      const sinR = Math.abs(Math.sin(c.rot));
+      const hx = 3.4 * cosR + 1.45 * sinR;
+      const hz = 3.4 * sinR + 1.45 * cosR;
+      this._addBoxObstacle(c.x, c.z, hx, hz, '#875743');
     }
   }
 
@@ -1376,10 +1380,14 @@ export class Terrain {
       const dz = pos.z - c.z;
       const dist = Math.hypot(dx, dz);
       const minD = c.r + radius;
-      if (dist > 0.0001 && dist < minD) {
-        const push = (minD - dist) / dist;
-        pos.x += dx * push;
-        pos.z += dz * push;
+      if (dist < minD) {
+        if (dist > 0.0001) {
+          const push = (minD - dist) / dist;
+          pos.x += dx * push;
+          pos.z += dz * push;
+        } else {
+          pos.x += minD;
+        }
       }
     }
 

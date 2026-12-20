@@ -13,38 +13,40 @@ export class SaveSystem {
     this.migratedFromLegacy = false;
   }
 
-  hasSavedGame() {
+  _tryParseKey(key) {
     try {
-      return Boolean(
-        localStorage.getItem(SAVE_KEY_V5) ||
-        localStorage.getItem(SAVE_KEY_V4) ||
-        localStorage.getItem(SAVE_KEY_V3) ||
-        localStorage.getItem(SAVE_KEY_V2),
-      );
-    } catch {
-      return false;
-    }
-  }
-
-  peekSummary() {
-    try {
-      const raw =
-        localStorage.getItem(SAVE_KEY_V5) ||
-        localStorage.getItem(SAVE_KEY_V4) ||
-        localStorage.getItem(SAVE_KEY_V3) ||
-        localStorage.getItem(SAVE_KEY_V2);
+      const raw = localStorage.getItem(key);
       if (!raw) return null;
-      const d = JSON.parse(raw);
-      return {
-        name: d.progression?.characterName || 'Runner-01',
-        level: d.player?.level || 1,
-        classId: d.progression?.classId || 'vanguard',
-        shards: d.inventory?.shards || 0,
-        savedAt: d.savedAt || null,
-      };
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
     } catch {
       return null;
     }
+  }
+
+  hasSavedGame() {
+    return Boolean(
+      this._tryParseKey(SAVE_KEY_V5) ||
+      this._tryParseKey(SAVE_KEY_V4) ||
+      this._tryParseKey(SAVE_KEY_V3) ||
+      this._tryParseKey(SAVE_KEY_V2),
+    );
+  }
+
+  peekSummary() {
+    const d =
+      this._tryParseKey(SAVE_KEY_V5) ||
+      this._tryParseKey(SAVE_KEY_V4) ||
+      this._tryParseKey(SAVE_KEY_V3) ||
+      this._tryParseKey(SAVE_KEY_V2);
+    if (!d) return null;
+    return {
+      name: d.progression?.characterName || 'Runner-01',
+      level: Number.isFinite(Number(d.player?.level)) ? d.player.level : 1,
+      classId: d.progression?.classId || 'vanguard',
+      shards: Number.isFinite(Number(d.inventory?.shards)) ? d.inventory.shards : 0,
+      savedAt: d.savedAt || null,
+    };
   }
 
   buildPayload() {
@@ -70,33 +72,33 @@ export class SaveSystem {
   }
 
   load() {
-    try {
-      const rawV5 = localStorage.getItem(SAVE_KEY_V5);
-      if (rawV5) {
-        return this.applyPayload(JSON.parse(rawV5), false);
-      }
-      const rawLegacy =
-        localStorage.getItem(SAVE_KEY_V4) ||
-        localStorage.getItem(SAVE_KEY_V3) ||
-        localStorage.getItem(SAVE_KEY_V2);
-      if (rawLegacy) {
-        const data = JSON.parse(rawLegacy);
-        const ok = this.applyPayload(data, Boolean(data?.version && data.version < 3));
+    const v5 = this._tryParseKey(SAVE_KEY_V5);
+    if (v5 && this.applyPayload(v5, false)) {
+      return true;
+    }
+    for (const legacyKey of [SAVE_KEY_V4, SAVE_KEY_V3, SAVE_KEY_V2]) {
+      const data = this._tryParseKey(legacyKey);
+      if (data) {
+        const ver = Number(data.version) || 0;
+        const ok = this.applyPayload(data, ver < 3);
         if (ok) {
           this.migratedFromLegacy = true;
           this.save();
+          return true;
         }
-        return ok;
       }
-      return false;
-    } catch {
-      return false;
     }
+    return false;
   }
 
   applyPayload(data, resetPos = false) {
     if (!data || typeof data !== 'object') return false;
     if (!data.player && !data.inventory && !data.quests) return false;
+
+    // Reset state cleanly before applying incoming save to avoid leaking prior session fields
+    this.progression?.resetAll?.();
+    this.inventory?.resetToStarter?.();
+    this.quests?.resetAll?.();
 
     if (data.progression && this.progression) {
       this.progression.deserialize(data.progression);
@@ -104,7 +106,9 @@ export class SaveSystem {
     if (data.inventory) this.inventory.deserialize(data.inventory);
     if (data.player) {
       const playerCopy = { ...data.player };
-      if (resetPos || (data.version && data.version < 3)) {
+      const ver = Number(data.version) || 0;
+      const inRiftPos = Number(playerCopy.z) > 290;
+      if (resetPos || ver < 3 || inRiftPos) {
         playerCopy.x = 0;
         playerCopy.z = 10;
       }
@@ -122,7 +126,8 @@ export class SaveSystem {
   importJson(jsonStr) {
     try {
       const data = JSON.parse(jsonStr);
-      const ok = this.applyPayload(data, Boolean(data?.version && data.version < 3));
+      const ver = Number(data?.version) || 0;
+      const ok = this.applyPayload(data, ver < 3);
       if (ok) this.save();
       return ok;
     } catch {
@@ -139,5 +144,7 @@ export class SaveSystem {
     } catch {
       // ignore storage errors
     }
+    this.lastSavedAt = null;
+    this.migratedFromLegacy = false;
   }
 }

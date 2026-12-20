@@ -1,4 +1,4 @@
-import { WAYPOINTS } from '../data/GameData.js';
+import { WAYPOINTS } from '../data/GameData.js?v=5.1';
 
 export class Minimap {
   constructor(canvasId) {
@@ -139,8 +139,8 @@ export class Minimap {
       ctx.fill();
     }
 
-    // Active World Event pulsing beacon (clamped to radar edge if far away so you can navigate toward it!)
-    if (opts.activeEvent) {
+    // Active World Event pulsing beacon (clamped to radar edge if far away; hidden inside Raid Rifts)
+    if (opts.activeEvent && !opts.inRift) {
       const ep = toMap(opts.activeEvent.x, opts.activeEvent.z);
       let ex = ep.x;
       let ey = ep.y;

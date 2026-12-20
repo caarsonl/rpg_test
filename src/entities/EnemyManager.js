@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createEnemyMesh } from '../world/ProceduralAssets.js';
+import { createEnemyMesh } from '../world/ProceduralAssets.js?v=5.1';
 
 const ARCHETYPES = {
   spore_hound: {
@@ -295,6 +295,7 @@ class WorldEnemy {
     this.damage = Math.round(this.cfg.damage * (this.eliteMod?.dmgMult || 1.0) * diffMult);
     this.slamDamage = this.cfg.slamDamage ? Math.round(this.cfg.slamDamage * diffMult) : 0;
     this.moveSpeed = this.cfg.speed * (this.eliteMod?.speedMult || 1.0);
+    this.windupDuration = this.isRanged ? 0.52 : this.isBoss ? 0.56 : 0.42;
     this.reset();
   }
 
@@ -311,6 +312,7 @@ class WorldEnemy {
     this.animTime = 0;
 
     this.position = this.home.clone();
+    this.terrain.resolveObstacles(this.position, this.radius);
     this.position.y = this.terrain.getHeight(this.position.x, this.position.z);
     this.facingYaw = 0;
     this.lungeDir = new THREE.Vector3();
@@ -325,9 +327,34 @@ class WorldEnemy {
   }
 
   dispose() {
+    const seenGeo = new Set();
+    const seenMat = new Set();
+    this.mesh.traverse((obj) => {
+      if (obj.geometry && !seenGeo.has(obj.geometry)) {
+        seenGeo.add(obj.geometry);
+        obj.geometry.dispose();
+      }
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m && !seenMat.has(m)) {
+            seenMat.add(m);
+            m.dispose();
+          }
+        }
+      }
+    });
     this.scene.remove(this.mesh);
-    if (this.slamRing) this.scene.remove(this.slamRing);
-    if (this.warnRing) this.scene.remove(this.warnRing);
+    if (this.slamRing) {
+      this.scene.remove(this.slamRing);
+      this.slamRing.geometry.dispose();
+      this.slamRing.material.dispose();
+    }
+    if (this.warnRing) {
+      this.scene.remove(this.warnRing);
+      this.warnRing.geometry.dispose();
+      this.warnRing.material.dispose();
+    }
   }
 
   _pickPatrolTarget() {
@@ -416,7 +443,7 @@ class WorldEnemy {
         this.state = 'CHASE';
       }
     } else if (this.state === 'CHASE') {
-      if (player.isDead || playerSafe || (!this.isEvent && distFromHome > (this.isBoss ? 36 : 30)) || distToPlayer > 38) {
+      if (player.isDead || playerSafe || (!this.isEvent && distFromHome > (this.isBoss ? 36 : 30)) || (!this.isRiftEnemy && distToPlayer > 38)) {
         this.state = 'RETURN';
       } else {
         faceToward(toPlayer);
@@ -426,13 +453,14 @@ class WorldEnemy {
           this.slamCooldown = 8.5;
         } else if (distToPlayer <= this.cfg.attackRange && this.attackCooldown <= 0) {
           this.state = 'WINDUP';
-          this.stateTimer = this.isRanged ? 0.52 : this.isBoss ? 0.56 : 0.42;
+          this.windupDuration = this.isRanged ? 0.52 : this.isBoss ? 0.56 : 0.42;
+          this.stateTimer = this.windupDuration;
           this.lungeDir.copy(toPlayer).normalize();
           this.hasDealtAttackDamage = false;
         } else {
           const desiredDist = this.isRanged ? this.cfg.attackRange * 0.72 : this.cfg.attackRange * 0.78;
           if (distToPlayer > desiredDist) {
-            this.position.addScaledVector(toPlayer.clone().normalize(), this.cfg.speed * dt);
+            this.position.addScaledVector(toPlayer.clone().normalize(), this.moveSpeed * dt);
           }
         }
       }
@@ -443,16 +471,18 @@ class WorldEnemy {
         this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.25);
       } else {
         back.normalize();
-        this.position.addScaledVector(back, this.cfg.speed * 1.1 * dt);
+        this.position.addScaledVector(back, this.moveSpeed * 1.1 * dt);
         faceToward(back);
       }
     } else if (this.state === 'WINDUP') {
       faceToward(toPlayer);
       this.stateTimer -= dt;
-      this.meshParts.body.position.y = 0.22 * Math.sin((1 - this.stateTimer / 0.52) * Math.PI);
+      const wDur = Math.max(0.1, this.windupDuration || 0.52);
+      const wProg = Math.max(0, Math.min(1, 1 - this.stateTimer / wDur));
+      this.meshParts.body.position.y = 0.22 * Math.sin(wProg * Math.PI);
       if (this.warnRing) {
         this.warnRing.position.set(this.position.x, this.position.y + 0.16, this.position.z);
-        this.warnRing.material.opacity = 0.42 + Math.sin((1 - Math.max(0, this.stateTimer) / 0.52) * Math.PI) * 0.45;
+        this.warnRing.material.opacity = 0.42 + Math.sin(wProg * Math.PI) * 0.45;
       }
       if (this.stateTimer <= 0) {
         if (this.warnRing) this.warnRing.material.opacity = 0;
@@ -576,7 +606,7 @@ export class EnemyManager {
 
     const spawns = [
       // Fallout Outskirts (East, Lv 1-2)
-      ['spore_hound', 42, 18], ['spore_hound', 56, 32], ['spore_hound', 66, 52],
+      ['spore_hound', 42, 22], ['spore_hound', 56, 32], ['spore_hound', 66, 52],
       ['spore_hound', 82, 28], ['spore_hound', 48, 56], ['scavenger', 88, 48], ['scavenger', 68, 12],
       // Sunken Highway Ruins (West, Lv 2-4)
       ['scavenger', -56, 22], ['scavenger', -78, 14], ['scavenger', -96, 38],
@@ -591,8 +621,8 @@ export class EnemyManager {
       ['rad_spitter', -86, -72], ['rad_spitter', -118, -74], ['charger', -98, -112], ['rad_spitter', -126, -104],
       ['mire_leviathan', -108, -92],
       // Meltdown Reactor Complex (Far NE, Lv 7-8 + Boss #3)
-      ['meltdown_brute', 122, -138], ['meltdown_brute', 158, -138], ['rad_spitter', 132, -172], ['meltdown_brute', 164, -170],
-      ['reactor_warden', 145, -158],
+      ['meltdown_brute', 122, -138], ['meltdown_brute', 158, -138], ['rad_spitter', 135, -162], ['meltdown_brute', 166, -164],
+      ['reactor_warden', 145, -150],
       // Crystalline Caldera Approach & Endgame Boss #4 (Far North, Lv 9-10)
       ['meltdown_brute', -18, -184], ['meltdown_brute', 18, -184],
       ['apex_behemoth', 0, -212],
@@ -600,12 +630,15 @@ export class EnemyManager {
 
     const diffMult = this.progression?.getDifficultyDef().enemyMult || 1.0;
     spawns.forEach(([kind, x, z], idx) => {
+      const safeHome = new THREE.Vector3(x, 0, z);
+      const estRadius = ARCHETYPES[kind]?.radius || 0.9;
+      terrain.resolveObstacles(safeHome, estRadius + 0.5);
       this.enemies.push(
         new WorldEnemy(
           `enemy_${idx}`,
           kind,
-          x,
-          z,
+          safeHome.x,
+          safeHome.z,
           scene,
           terrain,
           sound,
@@ -618,6 +651,19 @@ export class EnemyManager {
         ),
       );
     });
+  }
+
+  applyDifficulty() {
+    const diffMult = this.progression?.getDifficultyDef().enemyMult || 1.0;
+    for (const e of this.enemies) {
+      if (e.isEvent) continue;
+      const prevMax = e.maxHp || e.cfg.maxHp;
+      const ratio = prevMax > 0 ? e.hp / prevMax : 1;
+      e.maxHp = Math.round(e.cfg.maxHp * (e.eliteMod?.hpMult || 1.0) * diffMult);
+      e.damage = Math.round(e.cfg.damage * (e.eliteMod?.dmgMult || 1.0) * diffMult);
+      e.slamDamage = e.cfg.slamDamage ? Math.round(e.cfg.slamDamage * diffMult) : 0;
+      if (!e.isDead) e.hp = Math.max(1, Math.min(e.maxHp, Math.round(e.maxHp * ratio)));
+    }
   }
 
   spawnEventEnemy(kind, x, z, isRiftEnemy = false) {
@@ -681,7 +727,7 @@ export class EnemyManager {
     }
 
     const stormActive = Boolean(this.player.worldEvents?.stormActive) && !this.terrain.isInSafeZone(enemy.position);
-    const stormShardMult = stormActive ? 1.5 : 1.0;
+    const stormShardMult = stormActive ? (this.player.worldEvents?.weather === 'fallout_storm' ? 1.5 : 1.35) : 1.0;
     const diffRewardMult = this.progression?.getDifficultyDef().rewardMult || 1.0;
     const eliteMult = enemy.eliteMod ? 1.55 : 1.0;
 
@@ -789,8 +835,8 @@ export class EnemyManager {
       let done = false;
       const dPlayer = Math.hypot(p.mesh.position.x - player.position.x, p.mesh.position.z - player.position.z);
       if (!player.isDead && dPlayer < 1.15) {
-        player.takeDamage(p.dmg, p.mesh.position, harvestSystem);
-        if (!this.terrain.isInSafeZone(player.position)) {
+        const hit = player.takeDamage(p.dmg, p.mesh.position, harvestSystem);
+        if (hit && !this.terrain.isInSafeZone(player.position)) {
           player.radiation = Math.min(100, player.radiation + 9);
         }
         this.vfx?.spawnHitSparks(p.mesh.position, 0x9dff4a, false);

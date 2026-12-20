@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createScavengerMesh } from '../world/ProceduralAssets.js';
+import { createScavengerMesh } from '../world/ProceduralAssets.js?v=5.1';
 
 const AI_RUNNER_SPECS = [
   { name: 'Kira-9', title: 'Striker', coat: 0x2c4a52, visor: 0x68fff0, blade: 0x68fff0, homeX: 54, homeZ: 28 },
@@ -7,7 +7,7 @@ const AI_RUNNER_SPECS = [
   { name: 'Dax-Glow', title: 'Rad-Weaver', coat: 0x3b5228, visor: 0xa8ff4a, blade: 0x9eff4a, homeX: 96, homeZ: -54 },
   { name: 'Nox-4', title: 'Ranger', coat: 0x4b3161, visor: 0xdf87ff, blade: 0xd06cff, homeX: -92, homeZ: -78 },
   { name: 'Sable', title: 'Scout', coat: 0x6e5b24, visor: 0xffe047, blade: 0xffe066, homeX: 18, homeZ: 120 },
-  { name: 'Orlov', title: 'Veteran', coat: 0x394b46, visor: 0x7effb2, blade: 0x68fff0, homeX: -12, homeZ: -126 },
+  { name: 'Orlov', title: 'Veteran', coat: 0x394b46, visor: 0x7effb2, blade: 0x68fff0, homeX: -12, homeZ: -102 },
 ];
 
 const CHATTER_LINES = [
@@ -56,6 +56,7 @@ export class AiRunnerManager {
         ...spec,
         meshParts,
         mesh: meshParts.root,
+        boltMat: new THREE.MeshBasicMaterial({ color: spec.blade }),
         position: new THREE.Vector3(spec.homeX, y, spec.homeZ),
         home: new THREE.Vector3(spec.homeX, y, spec.homeZ),
         patrolTarget: new THREE.Vector3(spec.homeX + 8, y, spec.homeZ + 8),
@@ -114,8 +115,7 @@ export class AiRunnerManager {
         if (r.attackCooldown <= 0 && dist < 16) {
           r.attackCooldown = 1.35 + Math.random() * 0.45;
           const dir = toE.normalize();
-          const bMat = new THREE.MeshBasicMaterial({ color: r.blade });
-          const mesh = new THREE.Mesh(this.boltGeo, bMat);
+          const mesh = new THREE.Mesh(this.boltGeo, r.boltMat);
           mesh.position.copy(r.position).add(new THREE.Vector3(0, 1.35, 0));
           this.scene.add(mesh);
           this.bolts.push({ mesh, dir, target, color: r.blade, life: 0.9, dmg: 14 + Math.floor((player.level || 1) * 2.5) });

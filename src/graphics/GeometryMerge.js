@@ -18,9 +18,11 @@ export function mergeGeometries(geometries) {
     nonIndexed.push(g);
   }
 
+  const hasColor = nonIndexed.some((g) => Boolean(g.attributes.color));
   const positions = new Float32Array(totalVerts * 3);
   const normals = new Float32Array(totalVerts * 3);
   const uvs = new Float32Array(totalVerts * 2);
+  const colors = hasColor ? new Float32Array(totalVerts * 3).fill(1) : null;
 
   let offset3 = 0;
   let offset2 = 0;
@@ -29,12 +31,16 @@ export function mergeGeometries(geometries) {
     const pos = g.attributes.position;
     const norm = g.attributes.normal;
     const uv = g.attributes.uv;
+    const col = g.attributes.color;
     const count = pos.count;
 
     positions.set(pos.array, offset3);
     normals.set(norm.array, offset3);
     if (uv) {
       uvs.set(uv.array, offset2);
+    }
+    if (colors && col) {
+      colors.set(col.array, offset3);
     }
 
     offset3 += count * 3;
@@ -46,6 +52,7 @@ export function mergeGeometries(geometries) {
   merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  if (colors) merged.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   return merged;
 }
 
@@ -56,7 +63,6 @@ export function mergeGeometries(geometries) {
 export class StaticBatcher {
   constructor() {
     this.buckets = new Map();
-    this.tmpMatrix = new THREE.Matrix4();
   }
 
   addMesh(mesh) {

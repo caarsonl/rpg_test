@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RAID_RIFTS } from '../data/GameData.js';
+import { RAID_RIFTS } from '../data/GameData.js?v=5.1';
 
 export class DungeonSystem {
   constructor(terrain, enemyManager, interactiveProps, progression, sound, hud, activityFeed, vfx) {
@@ -65,13 +65,20 @@ export class DungeonSystem {
     });
   }
 
-  abandonRift(player) {
+  abandonRift(player, collectDrops = false) {
     if (!this.activeRift) return;
+    if (collectDrops && player && !player.isDead) {
+      this.enemyManager?.lootDropManager?.collectAllInRift?.(player);
+      this.interactiveProps?.collectAllInRift?.(player);
+    } else {
+      this.enemyManager?.lootDropManager?.clearRiftDrops?.();
+      this.interactiveProps?.clearRiftDrops?.();
+    }
     this.enemyManager.despawnEventEnemies(this.activeRift.enemyIds);
     this.activeRift = null;
     this.exitTimer = 0;
-    if (player && player.position.z > 290) {
-      player.position.set(0, this.terrain.getHeight(0, 10), 10);
+    if (player && !player.isDead && player.position.z > 290) {
+      player.teleportTo(0, 10, 'Aegis Sanctuary');
     }
   }
 
@@ -87,7 +94,7 @@ export class DungeonSystem {
     const shards = Math.round(rew.shards * diffMult);
 
     const gem = player.inventory.rollGemDrop(rew.gemRarity);
-    const gear = player.inventory.rollGearDrop(rew.gearTier, true, 0.55);
+    const gear = player.inventory.rollGearDrop(rew.gearTier, true, 0.55, rew.gemRarity);
     player.inventory.addShards(shards);
     player.gainXp(xp);
     this.progression?.addReputation(rew.rep);
@@ -98,7 +105,7 @@ export class DungeonSystem {
     this.vfx?.spawnHealBurst(player.position, 0xffb84d, 36);
     this.hud?.showZoneBanner(
       'RIFT CLEARED!',
-      `+${xp} XP · +${shards}◈ · Gem: ${gem?.name} · ${gear?.name}! Returning in 4s...`,
+      `+${xp} XP · +${shards}◈ · Gem: ${gem?.name} · ${gear?.name}! Returning in 4.5s...`,
       '#ffb84d',
     );
     this.activityFeed?.push('LOOT', `Cleared ${r.def.name}! Looted ${gem?.name} & ${gear?.name}!`, '#ffb84d');
@@ -122,15 +129,14 @@ export class DungeonSystem {
   update(dt, player) {
     if (!this.activeRift) return;
     if (player.isDead) {
-      this.abandonRift(player);
+      this.abandonRift(player, false);
       return;
     }
 
     if (this.activeRift.cleared) {
       this.exitTimer -= dt;
       if (this.exitTimer <= 0) {
-        this.abandonRift(player);
-        player.teleportTo(0, 10, 'Aegis Sanctuary');
+        this.abandonRift(player, true);
       }
       return;
     }

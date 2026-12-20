@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createSoftGlowTexture } from '../graphics/PbrTextures.js';
-import { StaticBatcher } from '../graphics/GeometryMerge.js';
+import { StaticBatcher } from '../graphics/GeometryMerge.js?v=5.1';
 
 const AURORA_VERT = `
   varying vec2 vUv;
@@ -22,8 +22,8 @@ const AURORA_FRAG = `
     float wave2 = sin(vUv.x * 29.0 - uTime * 0.72 + 1.4) * 0.5 + 0.5;
     float curtain = pow(wave * 0.6 + wave2 * 0.4, 1.5);
 
-    float vMask = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.28, vUv.y);
-    float edgeFade = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
+    float vMask = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.28, 1.0, vUv.y));
+    float edgeFade = smoothstep(0.0, 0.14, vUv.x) * (1.0 - smoothstep(0.86, 1.0, vUv.x));
 
     vec3 col = mix(uColorA, uColorB, vUv.y * 0.75 + wave2 * 0.25);
     float alpha = curtain * vMask * edgeFade * uOpacity;
@@ -435,6 +435,14 @@ export class SkyBackdrop {
     const pz = playerPos ? playerPos.z : 0;
     const py = playerPos ? playerPos.y : 0;
     this.skyDome.position.set(px, 0, pz);
+    if (this.sunGroup) {
+      this.sunGroup.position.set(
+        px + this.sunDir.x * 360,
+        this.sunDir.y * 360,
+        pz + this.sunDir.z * 360,
+      );
+      this.sunGroup.visible = !isNight;
+    }
 
     for (const c of this.clouds) {
       c.angle += c.speed * (1 + this.stormIntensity * 2.5) * dt;

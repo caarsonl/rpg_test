@@ -264,4 +264,15 @@ export class PostProcessor {
     r.setRenderTarget(null);
     r.render(this.quadScene, this.quadCamera);
   }
+
+  dispose() {
+    this.sceneRT?.dispose();
+    this.brightRT?.dispose();
+    this.blurA?.dispose();
+    this.blurB?.dispose();
+    this.quadGeo?.dispose();
+    this.brightMat?.dispose();
+    this.blurMat?.dispose();
+    this.compositeMat?.dispose();
+  }
 }

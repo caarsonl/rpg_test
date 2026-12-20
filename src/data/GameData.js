@@ -179,6 +179,7 @@ export const ITEMS = {
     name: 'Refined Alloy Scrap',
     type: 'material',
     rarity: 'common',
+    buyValue: 20,
     sellValue: 7,
     desc: 'Salvaged gear metal used to reinforce weapons and armor (+1 to +5) at the Forge.',
   },
@@ -790,7 +791,7 @@ export const BOUNTIES = [
   {
     id: 'b_hounds',
     title: 'Bounty: Cull Wasteland Pack',
-    desc: 'Eliminate 5 any mutated creatures across the basin.',
+    desc: 'Eliminate 5 mutated creatures across the basin.',
     type: 'kill',
     target: 'any',
     required: 5,
@@ -1023,9 +1024,9 @@ export const PLAYER_TITLES = [
   { id: 't_drifter', name: 'Basin Drifter', req: 'Starter Title', unlockedByDefault: true },
   { id: 't_stalker', name: 'Fallout Stalker', req: 'Reach Level 3', check: (p, prog) => p.level >= 3 },
   { id: 't_rift', name: 'Rift Breaker', req: 'Clear any Raid Rift', check: (p, prog) => (prog.riftsCleared || 0) >= 1 },
-  { id: 't_storm', name: 'Stormwalker', req: 'Discover 4 Waypoints', check: (p, prog) => prog.discoveredWaypoints.size >= 4 },
+  { id: 't_storm', name: 'Stormwalker', req: 'Discover 4 Beacons', check: (p, prog) => prog.discoveredWaypoints.size >= 5 },
   { id: 't_titan', name: 'Titanslayer', req: 'Defeat 2 World Bosses', check: (p, prog) => (prog.achievements.ach_bosses?.unlocked) },
-  { id: 't_apex', name: 'Apex Legend', req: 'Reach Sanctuary Rank 5 or Clear Rift III', check: (p, prog) => prog.getFactionRank().current.rank >= 5 || (prog.riftsCleared || 0) >= 3 },
+  { id: 't_apex', name: 'Apex Legend', req: 'Reach Sanctuary Rank 5 or Clear Rift III', check: (p, prog) => prog.getFactionRank().current.rank >= 5 || (prog.riftClearsById?.rift_3 || 0) >= 1 },
 ];
 
 export const RAID_RIFTS = [
@@ -1095,14 +1096,14 @@ export const ATTRIBUTES = [
 
 export const ENEMY_BESTIARY_META = [
   { kind: 'spore_hound', name: 'Spore Hound', level: 1, zone: 'Fallout Outskirts', role: 'Pack Rusher', weakness: 'Wide Greatsword cleave & Rad-Nova', drops: 'Rad Gland, Uncommon Gear' },
-  { kind: 'scavenger', name: 'Ash Scavenger', level: 2, zone: 'Sunken Highway Ruins', role: 'Raider Bruiser', weakness: 'Perfect-Dodge Counter Crit', drops: 'Chitin Plate, Alloy Scrap, Rare Gear' },
-  { kind: 'stalker', name: 'Fissile Stalker', level: 3, zone: 'Crater & Ruins', role: 'Fast Flanker', weakness: 'Bio-Shield & Twin Blades', drops: 'Rad Gland, Chitin, Rare Gear & Gems' },
+  { kind: 'scavenger', name: 'Ash Scavenger', level: 2, zone: 'Sunken Highway Ruins', role: 'Raider Bruiser', weakness: 'Perfect-Dodge Counter Crit', drops: 'Alloy Scrap, Rad Gland, Rare Gear' },
+  { kind: 'stalker', name: 'Isotope Stalker', level: 3, zone: 'Crater & Ruins', role: 'Fast Flanker', weakness: 'Bio-Shield & Twin Blades', drops: 'Rad Gland, Chitin, Rare Gear & Gems' },
   { kind: 'rad_spitter', name: 'Rad-Spitter', level: 4, zone: 'Toxic Mire & Crater', role: 'Acid Artillery', weakness: 'Arc Railgun & Pulse Rifle bursts', drops: 'Fissile Quartz, Rad Gland, Rare/Epic Gear' },
-  { kind: 'charger', name: 'Ash Charger', level: 5, zone: 'Ash Wastes South', role: 'Armored Bull', weakness: 'Dodge red ground telegraph -> Counter', drops: 'Chitin Plate, Alloy Scrap, Epic Gear' },
+  { kind: 'charger', name: 'Rad-Tusk Charger', level: 5, zone: 'Ash Wastes South', role: 'Armored Bull', weakness: 'Dodge red ground telegraph -> Counter', drops: 'Chitin Plate, Alloy Scrap, Epic Gear' },
   { kind: 'meltdown_brute', name: 'Meltdown Brute', level: 7, zone: 'Meltdown Reactor', role: 'Heavy Juggernaut', weakness: 'Overcharged Abilities & Chain Lightning', drops: 'Reactor Cell, Epic Gear & Gems' },
   { kind: 'crater_matriarch', name: 'Crater Matriarch', level: 4, zone: 'Isotope Crater', role: 'Regional World Boss', isBoss: true, weakness: 'Dodge Slam telegraph, burst with Rad-Overcharge', drops: 'Guaranteed Isotope Gem, Rare/Epic Gear, Chitin' },
   { kind: 'mire_leviathan', name: 'Mire Leviathan', level: 6, zone: 'Toxic Mire', role: 'Regional World Boss', isBoss: true, weakness: 'Keep Chelation Tonic ready, flank during slam', drops: 'Guaranteed Isotope Gem, Epic Gear, Reactor Cell' },
-  { kind: 'reactor_warden', name: 'Reactor Warden Mech', level: 8, zone: 'Meltdown Reactor', role: 'Regional World Boss', isBoss: true, weakness: 'Use Rad-Steak + Cherenkov Elixir buffs before engaging', drops: 'Guaranteed Epic/Legendary Gem & Gear, Reactor Cells' },
+  { kind: 'reactor_warden', name: 'Reactor Warden', level: 8, zone: 'Meltdown Reactor', role: 'Regional World Boss', isBoss: true, weakness: 'Use Rad-Steak + Cherenkov Elixir buffs before engaging', drops: 'Guaranteed Epic/Legendary Gem & Gear, Reactor Cells' },
   { kind: 'apex_behemoth', name: 'Apex Chitin Behemoth', level: 10, zone: 'Crystalline Caldera', role: 'Endgame Basin Titan', isBoss: true, weakness: 'Masterwork +5 Gear, 3pc Set Bonus & Perfect Dodges', drops: 'Apex Core, Guaranteed Legendary Gear & Mythic Gem!' },
 ];
 

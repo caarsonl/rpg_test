@@ -1,4 +1,13 @@
-import { CLASSES, WEAPON_STYLES, SUIT_PRESETS, DIFFICULTIES } from '../data/GameData.js';
+import { CLASSES, WEAPON_STYLES, SUIT_PRESETS, DIFFICULTIES } from '../data/GameData.js?v=5.1';
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
 
 export class MainMenuUi {
   constructor(player, inventory, quests, progression, saveSystem, sound, hud, modalUi, activityFeed, terrain) {
@@ -12,6 +21,7 @@ export class MainMenuUi {
     this.modalUi = modalUi;
     this.activityFeed = activityFeed;
     this.terrain = terrain;
+    this.enemyManager = null;
 
     this.overlay = document.getElementById('main-menu-overlay');
     this.panel = document.getElementById('main-menu-content');
@@ -65,9 +75,9 @@ export class MainMenuUi {
         this.draft.weaponStyle = val;
         this.sound?.playCraft();
         this.render();
-      } else if (act === 'pick-suit') {
+      } else if (act === 'pick-suit' && SUIT_PRESETS.some((s) => s.id === val)) {
         this.draft.suitPreset = val;
-        this.progression?.setSuitPreset(val);
+        this.sound?.playCraft();
         this.render();
       } else if (act === 'pick-diff' && DIFFICULTIES[val]) {
         this.draft.difficulty = val;
@@ -97,6 +107,7 @@ export class MainMenuUi {
   _enterContinue() {
     this.saveSystem.load();
     this.terrain?.syncWaypoints(this.progression.discoveredWaypoints);
+    this.enemyManager?.applyDifficulty?.();
     this.player.syncStatsAndVisuals();
     this.player.syncSkiffVisuals?.();
     this.hud.updateQuestTracker(this.quests);
@@ -104,7 +115,7 @@ export class MainMenuUi {
     this.close();
     this.hud.showZoneBanner(
       `WELCOME BACK, ${this.progression.characterName.toUpperCase()}`,
-      'Isotope Basin v4.0 · Explore Rifts, World Events, Day/Night & Garage!',
+      'Isotope Basin v5.0 · 6-Slot RPG Gear, Stash Bank, Rifts & World Events!',
       '#68fff0',
     );
     this.activityFeed?.push('WORLD', `${this.progression.characterName} connected to Aegis Sanctuary.`, '#68fff0');
@@ -114,48 +125,35 @@ export class MainMenuUi {
     const cleanName = (this.draft.name || '').trim().slice(0, 18) || 'Runner-01';
     this.saveSystem.clearSave();
 
-    // Reset fresh character progression, inventory, quests, and player position cleanly
-    this.player.dungeonSystem?.abandonRift(this.player);
-    this.player.level = 1;
-    this.player.xp = 0;
-    this.player.xpToNext = 100;
-    this.player.radiation = 0;
-    this.player.isDead = false;
-    this.player.dismount();
-    this.player.position.set(0, this.terrain.getHeight(0, 10), 10);
-    this.player.facingYaw = Math.PI;
+    // Reset player combat/death/rig/cooldowns cleanly before creating fresh character
+    this.player.dungeonSystem?.abandonRift(this.player, false);
+    this.player.resetForNewCharacter?.();
+    this.hud.setDeathVisible(false);
 
     // Reset inventory to fresh 6-slot starter loadout + starter Lead-Core Onyx gem + Rad-Steak
     this.inventory.resetToStarter();
 
-    // Apply character creator choices
+    // Reset progression cleanly (including bestiary, bounties, achievements, kill streak)
+    this.progression.resetAll?.();
     this.progression.characterName = cleanName;
     this.progression.classId = this.draft.classId;
     this.progression.weaponStyle = this.draft.weaponStyle;
     this.progression.suitPreset = this.draft.suitPreset;
     this.progression.difficulty = this.draft.difficulty;
-    this.progression.activeTitleId = 't_drifter';
-    this.progression.riftsCleared = 0;
-    this.progression.riftClearsById = {};
-    this.progression.skiffTier = 1;
-    this.progression.skiffSkin = 'standard';
-    this.progression.unlockedSkins = new Set(['standard']);
-    this.progression.droneTier = 1;
-    this.progression.droneMode = 'laser';
-    this.progression.reputation = 0;
-    this.progression.resetTalents();
-    this.progression.resetAttributes();
-    this.progression.discoveredWaypoints = new Set(['wp_sanctuary']);
 
-    // Reset story quests cleanly
-    for (const qId of Object.keys(this.quests.state)) {
-      const isFirst = qId === 'q_recon';
-      const st = this.quests.state[qId];
-      st.status = isFirst ? 'active' : 'locked';
-      for (const k of Object.keys(st.progress)) st.progress[k] = 0;
+    // Reset story quests cleanly (quests 2-6 MUST be 'available', not 'locked'!)
+    if (this.quests.resetAll) {
+      this.quests.resetAll();
+    } else {
+      for (const qId of Object.keys(this.quests.state)) {
+        const st = this.quests.state[qId];
+        st.status = qId === 'q_recon' ? 'active' : 'available';
+        for (const k of Object.keys(st.progress)) st.progress[k] = 0;
+      }
     }
 
     this.terrain?.syncWaypoints(this.progression.discoveredWaypoints);
+    this.enemyManager?.applyDifficulty?.();
     this.player.syncStatsAndVisuals();
     this.player.hp = this.player.maxHp;
     this.player.syncSkiffVisuals?.();
@@ -184,18 +182,18 @@ export class MainMenuUi {
         ? `
           <button type="button" class="mm-btn mm-primary" data-mm="continue">
             <span class="mm-btn-title">▶ CONTINUE EXPEDITION</span>
-            <span class="mm-btn-sub">${summary.name} · LV.${summary.level} ${classLabel} · ${summary.shards}◈</span>
+            <span class="mm-btn-sub">${escapeHtml(summary.name)} · LV.${summary.level} ${escapeHtml(classLabel)} · ${summary.shards}◈</span>
           </button>
         `
         : '';
 
       this.panel.innerHTML = `
-        <div class="mm-badge">☢ SINGLE-PLAYER RADIOACTIVE ACTION MMORPG · v4.0</div>
+        <div class="mm-badge">☢ SINGLE-PLAYER RADIOACTIVE ACTION MMORPG · v5.0</div>
         <h1 class="mm-title">ASHLINE</h1>
-        <div class="mm-subtitle">ISOTOPE BASIN · MELTDOWN EDITION</div>
+        <div class="mm-subtitle">ISOTOPE BASIN · DEEP RPG EDITION</div>
         <p class="mm-tagline">
-          540×540 Open Radioactive World · 3 Raid Rifts · 6 AI Runners · Day/Night &amp; Acid Rain ·
-          3 Weapon Styles · Isotope Gems · Hover-Skiff &amp; BIT-07 Garage
+          540×540 Open Radioactive World · 6-Slot Paper-Doll &amp; Stash Bank · Attributes &amp; Buff Stims ·
+          3 Raid Rifts · 6 AI Runners · Day/Night &amp; Acid Rain · Hover-Skiff &amp; BIT-07 Garage
         </p>
         <div class="mm-actions">
           ${continueBtn}
@@ -250,7 +248,7 @@ export class MainMenuUi {
       <div class="mm-badge">CHARACTER CREATOR</div>
       <div class="cc-field">
         <label for="cc-name">RUNNER CALLSIGN</label>
-        <input id="cc-name" type="text" maxlength="18" value="${this.draft.name.replace(/"/g, '&quot;')}" placeholder="Enter your name..." />
+        <input id="cc-name" type="text" maxlength="18" value="${escapeHtml(this.draft.name)}" placeholder="Enter your name..." />
       </div>
       <div class="cc-label">COMBAT CLASS</div>
       <div class="cc-grid-3">${classBtns}</div>

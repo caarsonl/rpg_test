@@ -267,11 +267,14 @@ export class Hud {
       }
     }
 
-    // Fallout Storm pill
+    // Fallout Storm / Acid Rain pill
     if (this.stormPill && worldEvents) {
       if (worldEvents.stormActive) {
+        const isHeavy = worldEvents.weather === 'fallout_storm';
         this.stormPill.style.display = 'inline-flex';
-        this.stormPill.textContent = `☢ FALLOUT STORM · +50% XP/◈ (${Math.ceil(worldEvents.stormTimer)}s)`;
+        this.stormPill.textContent = isHeavy
+          ? `☢ FALLOUT STORM · +50% XP/◈ (${Math.ceil(worldEvents.stormTimer)}s)`
+          : `☢ ACID RAIN · +35% XP/◈ (${Math.ceil(worldEvents.stormTimer)}s)`;
       } else {
         this.stormPill.style.display = 'none';
       }
@@ -357,6 +360,12 @@ export class Hud {
 
   updateNpcLabels(npcs, playerPos, wardenMarker) {
     if (!this.npcLabelLayer) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const leftOccX = Math.min(350, vw * 0.34);
+    const rightOccX = Math.max(vw - 220, vw * 0.72);
+    const occY = vh <= 520 ? 150 : 255;
+
     for (const npc of npcs) {
       let el = this.npcLabelEls.get(npc.id);
       if (!el) {
@@ -373,15 +382,15 @@ export class Hud {
       }
 
       this.tmpProj.set(npc.position.x, npc.position.y + 3.25, npc.position.z).project(this.camera);
-      if (this.tmpProj.z > 1) {
+      if (this.tmpProj.z > 1 || this.tmpProj.z < -1 || !Number.isFinite(this.tmpProj.z)) {
         if (el.style.display !== 'none') el.style.display = 'none';
         continue;
       }
 
-      const x = (this.tmpProj.x * 0.5 + 0.5) * window.innerWidth;
-      const y = (-this.tmpProj.y * 0.5 + 0.5) * window.innerHeight;
-      // Avoid projecting over top-left vitals/quest tracker or top-right minimap
-      if (y < 95 || (x < 350 && y < 265) || (x > window.innerWidth - 220 && y < 245)) {
+      const x = (this.tmpProj.x * 0.5 + 0.5) * vw;
+      const y = (-this.tmpProj.y * 0.5 + 0.5) * vh;
+      // Avoid projecting over top-left vitals/quest tracker or top-right minimap (scaled for narrow phones)
+      if (y < (vh <= 520 ? 52 : 90) || (x < leftOccX && y < occY) || (x > rightOccX && y < (vh <= 520 ? 140 : 240))) {
         if (el.style.display !== 'none') el.style.display = 'none';
         continue;
       }
@@ -403,8 +412,8 @@ export class Hud {
       this.enemyBar.style.display = 'none';
       return;
     }
-    this.tmpProj.copy(enemy.position).add(new THREE.Vector3(0, 2.35, 0)).project(this.camera);
-    if (this.tmpProj.z > 1) {
+    this.tmpProj.set(enemy.position.x, enemy.position.y + 2.35, enemy.position.z).project(this.camera);
+    if (this.tmpProj.z > 1 || this.tmpProj.z < -1 || !Number.isFinite(this.tmpProj.z)) {
       this.enemyBar.style.display = 'none';
       return;
     }
@@ -460,7 +469,7 @@ export class Hud {
         continue;
       }
       this.tmpProj.copy(f.pos).project(this.camera);
-      if (this.tmpProj.z > 1) {
+      if (this.tmpProj.z > 1 || this.tmpProj.z < -1 || !Number.isFinite(this.tmpProj.z)) {
         f.el.style.display = 'none';
         continue;
       }

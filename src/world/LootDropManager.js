@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RARITY_COLORS, ISOTOPE_GEMS, ITEMS } from '../data/GameData.js?v=5.0';
+import { RARITY_COLORS, ISOTOPE_GEMS, ITEMS } from '../data/GameData.js?v=5.1';
 
 let nextDropId = 1;
 
@@ -181,6 +181,27 @@ export class LootDropManager {
     drop.beam.material.dispose();
   }
 
+  collectAllInRift(player) {
+    for (let i = this.drops.length - 1; i >= 0; i--) {
+      const d = this.drops[i];
+      if (d.position.z > 290) {
+        this.collectDrop(d, player);
+      }
+    }
+    this.nearestDrop = null;
+  }
+
+  clearRiftDrops() {
+    for (let i = this.drops.length - 1; i >= 0; i--) {
+      const d = this.drops[i];
+      if (d.position.z > 290) {
+        this._disposeDrop(d);
+        this.drops.splice(i, 1);
+      }
+    }
+    this.nearestDrop = null;
+  }
+
   update(dt, elapsed, player) {
     let best = null;
     let bestD = 4.6;
@@ -199,7 +220,7 @@ export class LootDropManager {
       d.core.position.y = 0.85 + Math.sin(elapsed * 3.4 + i) * 0.22;
       d.ring.scale.setScalar(1 + Math.sin(elapsed * 4 + i) * 0.12);
 
-      if (!player.isDead && d.age > 0.35) {
+      if (!player.isDead && !player.uiModalOpen && d.age > 0.35) {
         const dist = d.position.distanceTo(player.position);
         // Smooth auto-pickup when running right over the loot beam!
         if (dist < 2.65) {

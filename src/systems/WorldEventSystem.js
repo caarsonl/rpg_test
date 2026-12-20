@@ -109,11 +109,8 @@ export class WorldEventSystem {
     const shardReward = Math.round((70 + ev.tier * 28) * diffMult);
     const gear = this.interactiveProps.inventory.rollGearDrop(ev.tier + 1, true, 0.4);
     const gem = this.interactiveProps.inventory.rollGemDrop(ev.tier >= 5 ? 'epic' : 'rare');
+    this.interactiveProps.inventory.addShards(shardReward);
 
-    this.interactiveProps.spawnLootDrop(
-      new THREE.Vector3(ev.x, this.terrain.getHeight(ev.x, ev.z), ev.z),
-      { shards: shardReward, gear, rarity: gear?.rarity || 'epic' },
-    );
     if (player && !player.isDead) player.gainXp(xpReward);
     this.progression?.addReputation(95);
     this.progression?.recordActivity('event', 'any', 1);
@@ -121,10 +118,10 @@ export class WorldEventSystem {
     this.sound?.playLegendaryDrop();
     this.hud?.showZoneBanner(
       'WORLD EVENT CLEARED!',
-      `${ev.name} · +${xpReward} XP · +${shardReward}◈ · Gem: ${gem?.name}!`,
+      `${ev.name} · +${xpReward} XP · +${shardReward}◈ · Gem: ${gem?.name} · ${gear?.name}!`,
       '#ffb84d',
     );
-    this.activityFeed?.push('LOOT', `Event Cleared! Obtained ${gem?.name} & ${gear?.name}!`, '#ffb84d');
+    this.activityFeed?.push('LOOT', `Event Cleared! +${shardReward}◈, ${gem?.name} & ${gear?.name}!`, '#ffb84d');
 
     this.beaconGroup.visible = false;
     this.activeEvent = null;
@@ -160,6 +157,9 @@ export class WorldEventSystem {
   }
 
   update(dt, elapsed, player) {
+    // Pause overworld weather/event timers while inside an instanced Raid Rift
+    if (player?.dungeonSystem?.isInRift) return;
+
     // 1. Dynamic Radioactive Weather cycle (Clear -> Acid Rain / Fallout Storm)
     this.stormTimer -= dt;
     if (this.weather === 'clear' && this.stormTimer <= 0) {
@@ -174,7 +174,7 @@ export class WorldEventSystem {
         this.activityFeed?.push('RAD', '☢ FALLOUT STORM sweeping the basin (+50% XP & Shards)!', '#c4ff4d');
       } else {
         this.hud?.showZoneBanner('☢ ACID RAIN', 'Toxic Downpour · +35% XP & Shards Outdoors!', '#9eff57');
-        this.activityFeed?.push('RAD', '☢ Acid Rain pouring across the wasteland (+35% XP)!', '#9eff57');
+        this.activityFeed?.push('RAD', '☢ Acid Rain pouring across the wasteland (+35% XP & Shards)!', '#9eff57');
       }
     } else if (this.weather !== 'clear' && this.stormTimer <= 0) {
       this.weather = 'clear';
