@@ -3,9 +3,10 @@ import {
   createGroundPbr,
   createPlazaPbr,
   createConcretePbr,
+  createArmorPbr,
   createContactShadowTexture,
   createSoftGlowTexture,
-} from '../graphics/PbrTextures.js';
+} from '../graphics/PbrTextures.js?v=5.2';
 import { StaticBatcher } from '../graphics/GeometryMerge.js?v=5.1';
 
 export function createGroundTexture() {
@@ -42,45 +43,50 @@ export function createScavengerMesh() {
   root.add(rig);
 
   addContactShadow(root, 0.85);
+  const armorPbr = createArmorPbr();
 
   const coatMat = new THREE.MeshStandardMaterial({
-    color: 0x3f574d,
-    roughness: 0.74,
-    metalness: 0.12,
+    color: 0x4c695d,
+    roughness: 0.70,
+    metalness: 0.14,
   });
   const trimMat = new THREE.MeshStandardMaterial({
-    color: 0x26322f,
-    roughness: 0.82,
-    metalness: 0.18,
+    color: 0x334440,
+    roughness: 0.76,
+    metalness: 0.22,
   });
   const armorMat = new THREE.MeshStandardMaterial({
-    color: 0x7c8a86,
+    color: 0x8ea09c,
+    map: armorPbr.map,
+    normalMap: armorPbr.normalMap,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughnessMap: armorPbr.roughnessMap,
     metalness: 0.58,
-    roughness: 0.38,
+    roughness: 0.36,
   });
   const leatherMat = new THREE.MeshStandardMaterial({
-    color: 0x4f3b2c,
-    roughness: 0.84,
+    color: 0x624a38,
+    roughness: 0.80,
     metalness: 0.08,
   });
   const visorMat = new THREE.MeshStandardMaterial({
     color: 0x8effd4,
     emissive: 0x3df5b4,
-    emissiveIntensity: 1.85,
-    roughness: 0.15,
+    emissiveIntensity: 1.9,
+    roughness: 0.14,
     metalness: 0.2,
   });
   const bladeMat = new THREE.MeshStandardMaterial({
-    color: 0xd8e6ec,
-    emissive: 0x2a665c,
-    emissiveIntensity: 0.55,
-    metalness: 0.78,
-    roughness: 0.22,
+    color: 0xe2eef2,
+    emissive: 0x2e756a,
+    emissiveIntensity: 0.60,
+    metalness: 0.80,
+    roughness: 0.20,
   });
   const bladeEdgeMat = new THREE.MeshStandardMaterial({
     color: 0x8effdf,
     emissive: 0x58ffd0,
-    emissiveIntensity: 1.65,
+    emissiveIntensity: 1.75,
     roughness: 0.15,
   });
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createSoftGlowTexture } from '../graphics/PbrTextures.js';
+import { createSoftGlowTexture, getTextureQuality } from '../graphics/PbrTextures.js?v=5.2';
 import { StaticBatcher } from '../graphics/GeometryMerge.js?v=5.1';
 
 const AURORA_VERT = `
@@ -33,68 +33,84 @@ const AURORA_FRAG = `
 `;
 
 function createFalloutSkyTexture() {
-  const w = 512;
-  const h = 256;
+  const isMobile = getTextureQuality() === 'mobile';
+  const w = isMobile ? 512 : 1024;
+  const h = isMobile ? 256 : 512;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
 
-  // Radioactive fallout wasteland sky: murky olive-slate zenith, sickly yellow-green band, dusty amber horizon
+  // Layered radioactive twilight sky: deep slate-teal zenith -> olive haze -> glowing lime-amber horizon
   const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0.0, '#0a1210');
-  grad.addColorStop(0.24, '#14241c');
-  grad.addColorStop(0.42, '#283d28');
-  grad.addColorStop(0.51, '#6a7838');
-  grad.addColorStop(0.56, '#b89444');
-  grad.addColorStop(0.62, '#5a5230');
-  grad.addColorStop(1.0, '#181e16');
+  grad.addColorStop(0.0, '#091414');
+  grad.addColorStop(0.20, '#122620');
+  grad.addColorStop(0.37, '#243c2c');
+  grad.addColorStop(0.47, '#4c6536');
+  grad.addColorStop(0.52, '#8b9542');
+  grad.addColorStop(0.565, '#cfa652');
+  grad.addColorStop(0.62, '#645c38');
+  grad.addColorStop(1.0, '#182018');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  // Smoggy sun & reactor fallout horizon glow (NE Meltdown direction)
-  const sunGlow = ctx.createRadialGradient(w * 0.62, h * 0.52, 4, w * 0.62, h * 0.52, w * 0.28);
-  sunGlow.addColorStop(0.0, 'rgba(255, 240, 165, 0.82)');
-  sunGlow.addColorStop(0.28, 'rgba(215, 195, 78, 0.42)');
-  sunGlow.addColorStop(0.65, 'rgba(135, 175, 62, 0.18)');
+  // Broad atmospheric sun bloom & warm scattering
+  const sunGlow = ctx.createRadialGradient(w * 0.62, h * 0.52, 4, w * 0.62, h * 0.52, w * 0.30);
+  sunGlow.addColorStop(0.0, 'rgba(255, 246, 185, 0.88)');
+  sunGlow.addColorStop(0.22, 'rgba(232, 204, 92, 0.46)');
+  sunGlow.addColorStop(0.55, 'rgba(155, 188, 72, 0.20)');
   sunGlow.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = sunGlow;
   ctx.fillRect(0, 0, w, h);
 
   // Eerie Cherenkov green plume over the northern Meltdown Reactor
-  const radGlow = ctx.createRadialGradient(w * 0.42, h * 0.48, 4, w * 0.42, h * 0.48, w * 0.22);
-  radGlow.addColorStop(0.0, 'rgba(135, 255, 88, 0.36)');
-  radGlow.addColorStop(0.5, 'rgba(72, 185, 72, 0.14)');
+  const radGlow = ctx.createRadialGradient(w * 0.42, h * 0.47, 4, w * 0.42, h * 0.47, w * 0.24);
+  radGlow.addColorStop(0.0, 'rgba(130, 255, 96, 0.40)');
+  radGlow.addColorStop(0.45, 'rgba(68, 195, 86, 0.16)');
   radGlow.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = radGlow;
   ctx.fillRect(0, 0, w, h);
 
-  // Sparse smog-piercing stars in upper zenith
-  for (let i = 0; i < 160; i++) {
+  // Painted stratospheric cirrus & irradiated cloud decks (seamless soft wisps)
+  for (let i = 0; i < 38; i++) {
+    const cx = ((Math.sin(i * 41.3) * 43758.5) % 1 + 1) % 1 * w;
+    const cy = h * (0.28 + ((Math.sin(i * 19.7) * 1923.1) % 1 + 1) % 1 * 0.24);
+    const rw = w * (0.07 + (i % 5) * 0.025);
+    const rh = h * (0.012 + (i % 3) * 0.008);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, rh / rw);
+    const cg = ctx.createRadialGradient(0, 0, 1, 0, 0, rw);
+    const col = i % 3 === 0
+      ? 'rgba(175, 220, 96, 0.11)'
+      : i % 3 === 1
+        ? 'rgba(235, 198, 128, 0.10)'
+        : 'rgba(28, 44, 38, 0.18)';
+    cg.addColorStop(0, col);
+    cg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.arc(0, 0, rw, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Smog-piercing stars in upper zenith
+  const starCount = isMobile ? 160 : 280;
+  for (let i = 0; i < starCount; i++) {
     const sx = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1 * w;
-    const sy = ((Math.sin(i * 78.233) * 19341.213) % 1 + 1) % 1 * (h * 0.36);
-    const r = (i % 7 === 0) ? 1.5 : 0.9;
-    ctx.fillStyle = i % 5 === 0 ? 'rgba(195, 255, 175, 0.72)' : 'rgba(245, 240, 210, 0.58)';
+    const sy = ((Math.sin(i * 78.233) * 19341.213) % 1 + 1) % 1 * (h * 0.34);
+    const r = (i % 11 === 0) ? (isMobile ? 1.6 : 2.1) : (i % 5 === 0 ? 1.2 : 0.85);
+    ctx.fillStyle = i % 5 === 0 ? 'rgba(195, 255, 185, 0.80)' : 'rgba(248, 242, 215, 0.65)';
     ctx.beginPath();
     ctx.arc(sx, sy, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Smog streaks near horizon
-  for (let i = 0; i < 16; i++) {
-    const cx = (i / 16) * w;
-    const cy = h * (0.43 + (i % 4) * 0.032);
-    const rw = 52 + (i % 3) * 32;
-    const rh = 6 + (i % 3) * 4;
-    const cg = ctx.createRadialGradient(cx, cy, 2, cx, cy, rw);
-    cg.addColorStop(0, i % 2 === 0 ? 'rgba(185, 195, 92, 0.16)' : 'rgba(110, 145, 78, 0.16)');
-    cg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = cg;
-    ctx.fillRect(cx - rw, cy - rh, rw * 2, rh * 2);
-  }
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   return tex;
 }
 
@@ -210,8 +226,15 @@ export class SkyBackdrop {
     for (const m of this.auroraMeshes || []) {
       m.visible = showAurora;
     }
+    this.moteRatio = s.particles === 'off' ? 0 : s.particles === 'low' ? 0.45 : s.particles === 'med' ? 0.72 : 1.0;
     if (this.motes) {
-      this.motes.visible = s.particles !== 'off';
+      this.motes.visible = this.moteRatio > 0;
+      if (this.moteRatio > 0) {
+        this.motes.geometry.setDrawRange(0, Math.floor(this.moteSeeds.length * this.moteRatio));
+      }
+    }
+    if (this.acidRain && this.moteRatio > 0) {
+      this.acidRain.geometry.setDrawRange(0, Math.floor(this.rainSeeds.length * this.moteRatio) * 2);
     }
   }
 
@@ -463,7 +486,9 @@ export class SkyBackdrop {
       const half = this.moteBoxHalf;
       const span = half * 2;
       const posAttr = this.motes.geometry.attributes.position;
-      for (let i = 0; i < this.moteSeeds.length; i++) {
+      const arr = posAttr.array;
+      const activeMotes = Math.floor(this.moteSeeds.length * (this.moteRatio ?? 1));
+      for (let i = 0; i < activeMotes; i++) {
         const s = this.moteSeeds[i];
         s.ry -= s.fallSpeed * stormBoost * dt;
         s.rx += (s.windX * stormBoost + Math.sin(this.elapsed * 0.8 + s.phase) * 0.35) * dt;
@@ -475,7 +500,10 @@ export class SkyBackdrop {
         if (s.rz > half) s.rz -= span;
         if (s.rz < -half) s.rz += span;
 
-        posAttr.setXYZ(i, px + s.rx, py + s.ry, pz + s.rz);
+        const idx = i * 3;
+        arr[idx] = px + s.rx;
+        arr[idx + 1] = py + s.ry;
+        arr[idx + 2] = pz + s.rz;
       }
       posAttr.needsUpdate = true;
     }
@@ -488,7 +516,8 @@ export class SkyBackdrop {
         const attr = this.acidRain.geometry.attributes.position;
         const arr = attr.array;
         const wind = this.weatherMode === 'fallout_storm' ? 7.5 : 3.2;
-        for (let i = 0; i < this.rainSeeds.length; i++) {
+        const activeRain = Math.floor(this.rainSeeds.length * (this.moteRatio ?? 1));
+        for (let i = 0; i < activeRain; i++) {
           const rs = this.rainSeeds[i];
           rs.ry -= rs.speed * dt;
           rs.rx += wind * dt;

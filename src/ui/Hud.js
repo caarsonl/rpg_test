@@ -89,6 +89,7 @@ export class Hud {
     this.npcLabelEls = new Map();
     this.zoneBannerTimer = 0;
     this._lastRadGlow = -1;
+    this._cache = {};
     this.tmpProj = new THREE.Vector3();
 
     this._syncQuestCollapse();
@@ -97,6 +98,20 @@ export class Hud {
       this.questCollapsed = !this.questCollapsed;
       this._syncQuestCollapse();
     });
+  }
+
+  _setText(key, el, val) {
+    if (!el || this._cache[key] === val) return;
+    this._cache[key] = val;
+    el.textContent = val;
+  }
+
+  _setWidth(key, el, pct) {
+    if (!el) return;
+    const q = `${(Math.round(pct * 5) / 5).toFixed(1)}%`;
+    if (this._cache[key] === q) return;
+    this._cache[key] = q;
+    el.style.width = q;
   }
 
   _syncQuestCollapse() {
@@ -119,33 +134,41 @@ export class Hud {
 
   updateVitals(player, inventory, zone, radRate, progression = null, worldEvents = null, skyBackdrop = null, dungeonSystem = null) {
     const hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
-    this.hpFill.style.width = `${hpPct}%`;
-    this.hpText.textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
+    this._setWidth('hpW', this.hpFill, hpPct);
+    this._setText('hpT', this.hpText, `${Math.ceil(player.hp)} / ${player.maxHp}`);
 
     const radPct = Math.max(0, Math.min(100, player.radiation));
-    this.radFill.style.width = `${radPct}%`;
+    this._setWidth('radW', this.radFill, radPct);
     const mSv = radRate > 0.05 ? ` (+${radRate.toFixed(1)}/s)` : '';
-    this.radText.textContent = `${Math.round(radPct)}%${mSv}`;
+    this._setText('radT', this.radText, `${Math.round(radPct)}%${mSv}`);
 
     if (this.geigerLed) {
-      this.geigerLed.className = radPct >= 80 ? 'geiger-led danger' : radRate > 4 ? 'geiger-led hot' : radPct >= 35 ? 'geiger-led charged' : 'geiger-led';
+      const ledCls = radPct >= 80 ? 'geiger-led danger' : radRate > 4 ? 'geiger-led hot' : radPct >= 35 ? 'geiger-led charged' : 'geiger-led';
+      if (this._cache.ledCls !== ledCls) {
+        this._cache.ledCls = ledCls;
+        this.geigerLed.className = ledCls;
+      }
     }
 
+    let radText = 'Ambient Wasteland Radiation';
+    let radCls = '';
     if (zone?.safe) {
-      this.radStatus.textContent = 'Safe Shield · Auto-Heal & Purge';
-      this.radStatus.className = 'safe';
+      radText = 'Safe Shield · Auto-Heal & Purge';
+      radCls = 'safe';
     } else if (radPct >= 85) {
-      this.radStatus.textContent = '☢ CRITICAL FALLOUT! Flush Now!';
-      this.radStatus.className = 'danger';
+      radText = '☢ CRITICAL FALLOUT! Flush Now!';
+      radCls = 'danger';
     } else if (radPct >= 35) {
-      this.radStatus.textContent = '⚡ RAD-OVERCHARGE ACTIVE (+Skill Power)';
-      this.radStatus.className = 'overcharge';
+      radText = '⚡ RAD-OVERCHARGE ACTIVE (+Skill Power)';
+      radCls = 'overcharge';
     } else if (radRate > 5) {
-      this.radStatus.textContent = '☢ High Fallout Exposure';
-      this.radStatus.className = 'warn';
-    } else {
-      this.radStatus.textContent = 'Ambient Wasteland Radiation';
-      this.radStatus.className = '';
+      radText = '☢ High Fallout Exposure';
+      radCls = 'warn';
+    }
+    this._setText('radStT', this.radStatus, radText);
+    if (this.radStatus && this._cache.radStC !== radCls) {
+      this._cache.radStC = radCls;
+      this.radStatus.className = radCls;
     }
 
     const stormBoost = worldEvents?.stormActive && !zone?.safe ? 0.14 : 0;
@@ -156,35 +179,46 @@ export class Hud {
       this.radVignette.style.boxShadow = `inset 0 0 110px rgba(155, 255, 50, ${quantizedGlow.toFixed(2)})`;
     }
 
-    this.levelBadge.textContent = `LV.${player.level}`;
+    this._setText('lv', this.levelBadge, `LV.${player.level}`);
     if (this.classBadge && progression) {
       const cDef = progression.getClassDef();
-      this.classBadge.textContent = cDef.name.split(' ').pop().toUpperCase();
-      this.classBadge.style.color = cDef.color;
+      this._setText('cls', this.classBadge, cDef.name.split(' ').pop().toUpperCase());
+      if (this._cache.clsCol !== cDef.color) {
+        this._cache.clsCol = cDef.color;
+        this.classBadge.style.color = cDef.color;
+      }
     }
     if (this.playerNameTitle && progression) {
       const title = progression.getActiveTitle();
-      this.playerNameTitle.textContent = `${progression.characterName} · «${title.name}»`;
+      this._setText('pnt', this.playerNameTitle, `${progression.characterName} · «${title.name}»`);
     }
     if (this.powerBadge && inventory) {
       const ps = inventory.getPowerScore(player.level, player.stats, progression);
-      this.powerBadge.textContent = `⚡ PS ${ps}`;
+      this._setText('ps', this.powerBadge, `⚡ PS ${ps}`);
     }
     if (this.weaponStyleBadge && progression) {
       const ws = progression.getWeaponStyleDef();
       const short = ws.id === 'greatsword' ? 'GS' : ws.id === 'twin_blades' ? 'TWIN' : 'RIFLE';
-      this.weaponStyleBadge.textContent = short;
-      this.weaponStyleBadge.style.color = ws.color;
+      this._setText('ws', this.weaponStyleBadge, short);
+      if (this._cache.wsCol !== ws.color) {
+        this._cache.wsCol = ws.color;
+        this.weaponStyleBadge.style.color = ws.color;
+      }
     }
-    this.zoneBadge.textContent = dungeonSystem?.isInRift
+    const zTxt = dungeonSystem?.isInRift
       ? 'RAID RIFT'
       : zone?.safe ? `${zone.name.split(' ')[0]} SAFE` : (zone?.name || 'FALLOUT WASTES');
-    this.zoneBadge.className = zone?.safe ? 'zone-pill safe' : 'zone-pill';
-    this.shardsText.textContent = `${inventory.shards} ◈`;
+    const zCls = zone?.safe ? 'zone-pill safe' : 'zone-pill';
+    this._setText('zTxt', this.zoneBadge, zTxt);
+    if (this.zoneBadge && this._cache.zCls !== zCls) {
+      this._cache.zCls = zCls;
+      this.zoneBadge.className = zCls;
+    }
+    this._setText('sh', this.shardsText, `${inventory.shards} ◈`);
 
     const xpPct = Math.max(0, Math.min(100, (player.xp / player.xpToNext) * 100));
-    this.xpFill.style.width = `${xpPct}%`;
-    this.xpText.textContent = `LV.${player.level} · XP ${player.xp} / ${player.xpToNext}`;
+    this._setWidth('xpW', this.xpFill, xpPct);
+    this._setText('xpT', this.xpText, `LV.${player.level} · XP ${player.xp} / ${player.xpToNext}`);
 
     // Talent & Attribute point indicator badges
     if (this.talentDot && progression) {
@@ -362,9 +396,9 @@ export class Hud {
     if (!this.npcLabelLayer) return;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const leftOccX = Math.min(350, vw * 0.34);
-    const rightOccX = Math.max(vw - 220, vw * 0.72);
-    const occY = vh <= 520 ? 150 : 255;
+    const leftOccX = Math.min(365, vw * 0.34);
+    const rightOccX = Math.max(vw - 320, vw * 0.68);
+    const occY = vh <= 520 ? 156 : 265;
 
     for (const npc of npcs) {
       let el = this.npcLabelEls.get(npc.id);
@@ -402,40 +436,38 @@ export class Hud {
         el.innerHTML = html;
       }
       el.style.display = 'block';
-      el.style.left = `${Math.round(x)}px`;
-      el.style.top = `${Math.round(y)}px`;
+      el.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, -100%)`;
     }
   }
 
   updateEnemyBar(enemy) {
     if (!enemy || enemy.isDead || enemy.isBoss) {
-      this.enemyBar.style.display = 'none';
+      if (this.enemyBar.style.display !== 'none') this.enemyBar.style.display = 'none';
       return;
     }
     this.tmpProj.set(enemy.position.x, enemy.position.y + 2.35, enemy.position.z).project(this.camera);
     if (this.tmpProj.z > 1 || this.tmpProj.z < -1 || !Number.isFinite(this.tmpProj.z)) {
-      this.enemyBar.style.display = 'none';
+      if (this.enemyBar.style.display !== 'none') this.enemyBar.style.display = 'none';
       return;
     }
     const x = (this.tmpProj.x * 0.5 + 0.5) * window.innerWidth;
     const y = (-this.tmpProj.y * 0.5 + 0.5) * window.innerHeight;
     this.enemyBar.style.display = 'block';
-    this.enemyBar.style.left = `${x}px`;
-    this.enemyBar.style.top = `${y}px`;
-    this.enemyName.textContent = `LV.${enemy.level} ${enemy.name}`;
-    this.enemyFill.style.width = `${Math.max(0, (enemy.hp / enemy.maxHp) * 100)}%`;
+    this.enemyBar.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, -100%)`;
+    this._setText('enName', this.enemyName, `LV.${enemy.level} ${enemy.name}`);
+    this._setWidth('enHp', this.enemyFill, Math.max(0, (enemy.hp / enemy.maxHp) * 100));
   }
 
   updateBossBar(boss) {
     if (!this.bossBar) return;
     if (!boss || boss.isDead) {
-      this.bossBar.style.display = 'none';
+      if (this.bossBar.style.display !== 'none') this.bossBar.style.display = 'none';
       return;
     }
     this.bossBar.style.display = 'block';
-    this.bossName.textContent = `LV.${boss.level} WORLD BOSS · ${boss.name.toUpperCase()}`;
-    this.bossFill.style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
-    this.bossHpText.textContent = `${Math.ceil(boss.hp)} / ${boss.maxHp}`;
+    this._setText('bsName', this.bossName, `LV.${boss.level} WORLD BOSS · ${boss.name.toUpperCase()}`);
+    this._setWidth('bsHp', this.bossFill, Math.max(0, (boss.hp / boss.maxHp) * 100));
+    this._setText('bsHpT', this.bossHpText, `${Math.ceil(boss.hp)} / ${boss.maxHp}`);
   }
 
   setDeathVisible(visible) {
@@ -459,6 +491,8 @@ export class Hud {
       }
     }
 
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
       const f = this.floatingTexts[i];
       f.life -= dt;
@@ -470,13 +504,14 @@ export class Hud {
       }
       this.tmpProj.copy(f.pos).project(this.camera);
       if (this.tmpProj.z > 1 || this.tmpProj.z < -1 || !Number.isFinite(this.tmpProj.z)) {
-        f.el.style.display = 'none';
+        if (f.el.style.display !== 'none') f.el.style.display = 'none';
         continue;
       }
+      const x = (this.tmpProj.x * 0.5 + 0.5) * vw;
+      const y = (-this.tmpProj.y * 0.5 + 0.5) * vh;
       f.el.style.display = 'block';
-      f.el.style.left = `${(this.tmpProj.x * 0.5 + 0.5) * window.innerWidth}px`;
-      f.el.style.top = `${(-this.tmpProj.y * 0.5 + 0.5) * window.innerHeight}px`;
-      f.el.style.opacity = `${Math.min(1, f.life / 0.35)}`;
+      f.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+      f.el.style.opacity = `${Math.min(1, f.life / 0.35).toFixed(2)}`;
     }
   }
 }

@@ -29,7 +29,7 @@ export class CompanionDrone {
 
   _buildMesh() {
     this.root = new THREE.Group();
-    const hullMat = new THREE.MeshStandardMaterial({ color: 0x3b4d54, metalness: 0.68, roughness: 0.28 });
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x6c8791, metalness: 0.30, roughness: 0.42 });
     this.eyeMat = new THREE.MeshStandardMaterial({ color: 0x7effef, emissive: 0x4ef5e2, emissiveIntensity: 2.8 });
     this.ringMat = new THREE.MeshBasicMaterial({
       color: 0x68fff0,

@@ -8,7 +8,8 @@ import {
   createSoftGlowTexture,
   createNuclearSignTexture,
   createToxicMistTexture,
-} from '../graphics/PbrTextures.js';
+  createHazardStripeTexture,
+} from '../graphics/PbrTextures.js?v=5.2';
 import { StaticBatcher } from '../graphics/GeometryMerge.js?v=5.1';
 import { ZONES, WAYPOINTS, WORLD_RADIUS, RAID_RIFTS } from '../data/GameData.js?v=5.1';
 
@@ -104,6 +105,7 @@ const GRASS_VERT = `
   attribute vec3 aColor;
   varying vec3 vColor;
   varying float vHeight;
+  varying float vFogDepth;
 
   void main() {
     vColor = aColor;
@@ -116,17 +118,23 @@ const GRASS_VERT = `
     pos.x += wind * vHeight * vHeight;
     pos.z += wind * 0.5 * vHeight * vHeight;
 
-    vec4 worldPos = instanceMatrix * vec4(pos, 1.0);
-    gl_Position = projectionMatrix * viewMatrix * worldPos;
+    vec4 mvPos = viewMatrix * instanceMatrix * vec4(pos, 1.0);
+    vFogDepth = -mvPos.z;
+    gl_Position = projectionMatrix * mvPos;
   }
 `;
 
 const GRASS_FRAG = `
+  uniform vec3 uFogColor;
+  uniform float uFogDensity;
   varying vec3 vColor;
   varying float vHeight;
+  varying float vFogDepth;
 
   void main() {
-    vec3 col = mix(vColor * 0.48, vColor * 1.25, vHeight);
+    vec3 col = mix(vColor * 0.54, vColor * 1.28, vHeight);
+    float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
+    col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -292,13 +300,15 @@ export class Terrain {
     const pos = geo.attributes.position;
     const colors = [];
     const col = new THREE.Color();
-    const sandCol = new THREE.Color(0x888463);
-    const ashCol = new THREE.Color(0x6c6e59);
-    const toxicCol = new THREE.Color(0x638f34);
-    const acidCol = new THREE.Color(0x98cc3b);
-    const ruinsCol = new THREE.Color(0x626660);
-    const calderaCol = new THREE.Color(0x5d496f);
-    const roadCol = new THREE.Color(0x52564e);
+    const sandCol = new THREE.Color(0x9a926a);
+    const ashCol = new THREE.Color(0x767861);
+    const ridgeCol = new THREE.Color(0xb2a67a);
+    const toxicCol = new THREE.Color(0x6c9d36);
+    const acidCol = new THREE.Color(0xa6dd40);
+    const ruinsCol = new THREE.Color(0x6b7069);
+    const calderaCol = new THREE.Color(0x6c5182);
+    const roadCol = new THREE.Color(0x5b5f56);
+    const roadEdgeCol = new THREE.Color(0x7d765c);
 
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
@@ -307,33 +317,42 @@ export class Terrain {
       pos.setY(i, y);
 
       const n = Math.sin(x * 0.045) * Math.cos(z * 0.045) * 0.5 + 0.5;
-      col.copy(sandCol).lerp(ashCol, n * 0.55);
+      const n2 = Math.sin(x * 0.11 - z * 0.08) * 0.5 + 0.5;
+      col.copy(sandCol).lerp(ashCol, n * 0.52);
+      // Subtle sun-baked ridge highlights for depth perception
+      if (y > 1.2) col.lerp(ridgeCol, Math.min(0.42, (y - 1.2) * 0.11));
+      else if (y < -0.5) col.multiplyScalar(0.90);
+      col.offsetHSL(0, 0, (n2 - 0.5) * 0.04);
 
-      // Subtle dirt roads radiating from Sanctuary to N, S, E, W
-      const onNSRoad = Math.abs(x + z * 0.08) < 5.5 && Math.abs(z) > 22 && Math.abs(z) < 165;
-      const onEWRoad = Math.abs(z - x * 0.22) < 5.5 && Math.abs(x) > 22 && Math.abs(x) < 120;
-      if (onNSRoad || onEWRoad) {
-        col.lerp(roadCol, 0.55);
+      // Dirt roads radiating from Sanctuary with weathered gravel shoulders
+      const nsDist = Math.abs(x + z * 0.08);
+      const ewDist = Math.abs(z - x * 0.22);
+      const inNS = nsDist < 7.2 && Math.abs(z) > 22 && Math.abs(z) < 168;
+      const inEW = ewDist < 7.2 && Math.abs(x) > 22 && Math.abs(x) < 122;
+      if (inNS || inEW) {
+        const rd = Math.min(inNS ? nsDist : 99, inEW ? ewDist : 99);
+        if (rd < 4.5) col.lerp(roadCol, 0.62);
+        else col.lerp(roadEdgeCol, 0.45 * (1 - (rd - 4.5) / 2.7));
       }
 
       // Ruins slate tint
       const dRuins = Math.hypot(x + 98, z - 28);
-      if (dRuins < 66) col.lerp(ruinsCol, (1 - dRuins / 66) * 0.65);
+      if (dRuins < 66) col.lerp(ruinsCol, (1 - dRuins / 66) * 0.68);
 
       // Northern Caldera purple-ash tint
       const dCaldera = Math.hypot(x, z + 212);
-      if (dCaldera < 58) col.lerp(calderaCol, (1 - dCaldera / 58) * 0.72);
+      if (dCaldera < 58) col.lerp(calderaCol, (1 - dCaldera / 58) * 0.74);
 
       // Meltdown complex scorched acid ground
       const dReactor = Math.hypot(x - 145, z + 158);
-      if (dReactor < 70) col.lerp(toxicCol, (1 - dReactor / 70) * 0.72);
+      if (dReactor < 70) col.lerp(toxicCol, (1 - dReactor / 70) * 0.74);
 
       // Radioactive hotspot ground discoloration
       for (const rz of this.radZones) {
         const d = Math.hypot(x - rz.x, z - rz.z);
-        if (d < rz.radius * 1.35) {
-          const w = 1 - d / (rz.radius * 1.35);
-          col.lerp(w > 0.55 ? acidCol : toxicCol, w * 0.85);
+        if (d < rz.radius * 1.38) {
+          const w = 1 - d / (rz.radius * 1.38);
+          col.lerp(w > 0.52 ? acidCol : toxicCol, w * 0.86);
         }
       }
 
@@ -344,14 +363,14 @@ export class Terrain {
     geo.computeVertexNormals();
 
     const groundPbr = createGroundPbr();
-    groundPbr.map.repeat.set(44, 44);
-    groundPbr.roughnessMap.repeat.set(44, 44);
     const mat = new THREE.MeshStandardMaterial({
       map: groundPbr.map,
+      normalMap: groundPbr.normalMap,
+      normalScale: new THREE.Vector2(1.15, 1.15),
       roughnessMap: groundPbr.roughnessMap,
       vertexColors: true,
-      roughness: 0.94,
-      metalness: 0.04,
+      roughness: 0.92,
+      metalness: 0.05,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
@@ -366,7 +385,13 @@ export class Terrain {
 
     const plinth = new THREE.Mesh(
       new THREE.BoxGeometry(w + 0.5, 0.45, d + 0.5),
-      new THREE.MeshStandardMaterial({ map: this.concretePbr.map, color: 0x565e5d, roughness: 0.9 }),
+      new THREE.MeshStandardMaterial({
+        map: this.concretePbr.map,
+        normalMap: this.concretePbr.normalMap,
+        roughnessMap: this.concretePbr.roughnessMap,
+        color: 0x626b69,
+        roughness: 0.88,
+      }),
     );
     plinth.position.y = 0.22;
     plinth.receiveShadow = true;
@@ -380,7 +405,14 @@ export class Terrain {
 
     const roof = new THREE.Mesh(
       new THREE.BoxGeometry(w + 1.0, 0.42, d + 1.0),
-      new THREE.MeshStandardMaterial({ map: this.steelMetalPbr.map, color: roofColor, metalness: 0.35, roughness: 0.58 }),
+      new THREE.MeshStandardMaterial({
+        map: this.steelMetalPbr.map,
+        normalMap: this.steelMetalPbr.normalMap,
+        roughnessMap: this.steelMetalPbr.roughnessMap,
+        color: roofColor,
+        metalness: 0.42,
+        roughness: 0.52,
+      }),
     );
     roof.position.y = h + 0.56;
     roof.rotation.x = 0.05;
@@ -399,7 +431,7 @@ export class Terrain {
     if (isForge) {
       const stack = new THREE.Mesh(
         new THREE.CylinderGeometry(0.45, 0.62, 3.4, 8),
-        new THREE.MeshStandardMaterial({ color: 0x3b4042, metalness: 0.5, roughness: 0.5 }),
+        new THREE.MeshStandardMaterial({ color: 0x454c4f, metalness: 0.55, roughness: 0.45 }),
       );
       stack.position.set(w * 0.28, h + 1.9, -d * 0.2);
       g.add(stack);
@@ -426,10 +458,12 @@ export class Terrain {
       new THREE.CylinderGeometry(radius, radius + 0.5, 0.32, 36),
       new THREE.MeshStandardMaterial({
         map: plazaPbr.map,
+        normalMap: plazaPbr.normalMap,
+        normalScale: new THREE.Vector2(0.45, 0.45),
         roughnessMap: plazaPbr.roughnessMap,
-        color: 0xa4b8b0,
-        roughness: 0.78,
-        metalness: 0.12,
+        color: 0xaabdb6,
+        roughness: 0.90,
+        metalness: 0.05,
       }),
     );
     const baseY = this.getHeight(cx, cz);
@@ -440,7 +474,7 @@ export class Terrain {
     const ringGlowMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color(0.55, 1.8, 1.65),
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.58,
       side: THREE.DoubleSide,
     });
     const outerRing = new THREE.Mesh(new THREE.RingGeometry(radius - 0.65, radius, 48), ringGlowMat);
@@ -470,8 +504,10 @@ export class Terrain {
     // Perimeter fortified concrete walls with 4 cardinal gateways
     const wallMat = new THREE.MeshStandardMaterial({
       map: this.concretePbr.map,
-      color: 0x6c7570,
-      roughness: 0.86,
+      normalMap: this.concretePbr.normalMap,
+      roughnessMap: this.concretePbr.roughnessMap,
+      color: 0x7b857f,
+      roughness: 0.84,
       metalness: 0.14,
     });
     const pillarMat = new THREE.MeshStandardMaterial({ color: 0x3b4a4a, metalness: 0.5, roughness: 0.45 });
@@ -538,7 +574,7 @@ export class Terrain {
 
     // Central Aegis Shield Pylon
     const pylonGroup = new THREE.Group();
-    const darkMetal = new THREE.MeshStandardMaterial({ color: 0x2f3b3e, metalness: 0.65, roughness: 0.32 });
+    const darkMetal = new THREE.MeshStandardMaterial({ color: 0x4b5c61, metalness: 0.28, roughness: 0.48 });
     const crystalMat = new THREE.MeshStandardMaterial({
       color: 0x80fff2,
       emissive: 0x4ef0dc,
@@ -566,15 +602,15 @@ export class Terrain {
     this.animatedProps.push({ mesh: core, baseY: 7.8, speed: 1.9 });
     this._addCircleObstacle(0, 0, 3.2);
 
-    // Town Buildings
-    const wardenMat = new THREE.MeshStandardMaterial({ map: this.concretePbr.map, color: 0x5c686d, roughness: 0.8 });
-    const forgeMat = new THREE.MeshStandardMaterial({ map: this.rustMetalPbr.map, color: 0x6f5546, roughness: 0.72, metalness: 0.35 });
-    const medMat = new THREE.MeshStandardMaterial({ map: this.concretePbr.map, color: 0xc2d4d2, roughness: 0.55 });
+    // Town Buildings (balanced albedo & metalness so shadow faces look crisp on BOTH LOW and HIGH/ULTRA)
+    const wardenMat = new THREE.MeshStandardMaterial({ map: this.concretePbr.map, normalMap: this.concretePbr.normalMap, normalScale: new THREE.Vector2(0.55, 0.55), roughnessMap: this.concretePbr.roughnessMap, color: 0x8a989e, roughness: 0.84 });
+    const forgeMat = new THREE.MeshStandardMaterial({ map: this.rustMetalPbr.map, normalMap: this.rustMetalPbr.normalMap, normalScale: new THREE.Vector2(0.55, 0.55), roughnessMap: this.rustMetalPbr.roughnessMap, color: 0x9e7a66, roughness: 0.72, metalness: 0.18 });
+    const medMat = new THREE.MeshStandardMaterial({ map: this.concretePbr.map, normalMap: this.concretePbr.normalMap, normalScale: new THREE.Vector2(0.45, 0.45), roughnessMap: this.concretePbr.roughnessMap, color: 0xd4e4e2, roughness: 0.62 });
 
-    this._buildTownBuilding({ x: -11.5, z: -12.5, w: 7.6, h: 4.5, d: 5.5, wallMat: wardenMat, roofColor: 0x3b484f, accentColor: 0xffd56e, rotY: 0.25 });
-    this._buildTownBuilding({ x: 11.5, z: -12.0, w: 8.2, h: 4.7, d: 5.8, wallMat: forgeMat, roofColor: 0x734a35, accentColor: 0xff8a30, rotY: -0.25, isForge: true });
-    this._buildTownBuilding({ x: -14.2, z: 5.2, w: 6.4, h: 4.0, d: 5.4, wallMat: medMat, roofColor: 0x45757a, accentColor: 0x72fff0, rotY: 0.14 });
-    this._buildTownBuilding({ x: 14.0, z: 6.0, w: 6.2, h: 3.6, d: 5.0, wallMat: new THREE.MeshStandardMaterial({ map: this.woodPbr.map, color: 0x7d654b, roughness: 0.8 }), roofColor: 0x2e7562, accentColor: 0xffe475, rotY: -0.2 });
+    this._buildTownBuilding({ x: -11.5, z: -12.5, w: 7.6, h: 4.5, d: 5.5, wallMat: wardenMat, roofColor: 0x526670, accentColor: 0xffd56e, rotY: 0.25 });
+    this._buildTownBuilding({ x: 11.5, z: -12.0, w: 8.2, h: 4.7, d: 5.8, wallMat: forgeMat, roofColor: 0x946248, accentColor: 0xff8a30, rotY: -0.25, isForge: true });
+    this._buildTownBuilding({ x: -14.2, z: 5.2, w: 6.4, h: 4.0, d: 5.4, wallMat: medMat, roofColor: 0x589198, accentColor: 0x72fff0, rotY: 0.14 });
+    this._buildTownBuilding({ x: 14.0, z: 6.0, w: 6.2, h: 3.6, d: 5.0, wallMat: new THREE.MeshStandardMaterial({ map: this.woodPbr.map, normalMap: this.woodPbr.normalMap, normalScale: new THREE.Vector2(0.45, 0.45), roughnessMap: this.woodPbr.roughnessMap, color: 0xab8b6b, roughness: 0.88 }), roofColor: 0x3e947c, accentColor: 0xffe475, rotY: -0.2 });
   }
 
   _buildBunker09Outpost() {
@@ -584,26 +620,30 @@ export class Terrain {
 
     const bunkerMat = new THREE.MeshStandardMaterial({
       map: this.concretePbr.map,
-      color: 0x5b6461,
-      roughness: 0.85,
+      normalMap: this.concretePbr.normalMap,
+      roughnessMap: this.concretePbr.roughnessMap,
+      color: 0x6b7672,
+      roughness: 0.82,
       metalness: 0.18,
     });
-    this._buildTownBuilding({ x: cx - 7, z: cz - 8, w: 9.5, h: 4.6, d: 6.2, wallMat: bunkerMat, roofColor: 0x374746, accentColor: 0x68fff0, rotY: 0.12 });
-    this._buildTownBuilding({ x: cx + 9, z: cz - 6, w: 6.4, h: 3.8, d: 5.2, wallMat: new THREE.MeshStandardMaterial({ map: this.tealMetalPbr.map, color: 0x456b6e, roughness: 0.65, metalness: 0.35 }), roofColor: 0x2e4a4c, accentColor: 0xffd56e, rotY: -0.2 });
+    this._buildTownBuilding({ x: cx - 7, z: cz - 8, w: 9.5, h: 4.6, d: 6.2, wallMat: bunkerMat, roofColor: 0x415452, accentColor: 0x68fff0, rotY: 0.12 });
+    this._buildTownBuilding({ x: cx + 9, z: cz - 6, w: 6.4, h: 3.8, d: 5.2, wallMat: new THREE.MeshStandardMaterial({ map: this.tealMetalPbr.map, normalMap: this.tealMetalPbr.normalMap, roughnessMap: this.tealMetalPbr.roughnessMap, color: 0x528084, roughness: 0.62, metalness: 0.38 }), roofColor: 0x38585b, accentColor: 0xffd56e, rotY: -0.2 });
   }
 
   _buildMeltdownReactorComplex() {
     // Iconic Nuclear Meltdown Complex with 3 towering hyperbolic cooling towers + cracked reactor core!
     const concreteMat = new THREE.MeshStandardMaterial({
       map: this.concretePbr.map,
-      color: 0x7b7f72,
-      roughness: 0.88,
+      normalMap: this.concretePbr.normalMap,
+      roughnessMap: this.concretePbr.roughnessMap,
+      color: 0x8a8f80,
+      roughness: 0.86,
       metalness: 0.08,
     });
     const hazardMat = new THREE.MeshStandardMaterial({
-      color: 0xd9b830,
-      roughness: 0.62,
-      metalness: 0.25,
+      map: createHazardStripeTexture(),
+      roughness: 0.58,
+      metalness: 0.22,
     });
     const coreGlowMat = new THREE.MeshStandardMaterial({
       color: 0xaaff44,
@@ -772,10 +812,10 @@ export class Terrain {
   }
 
   _buildCityRuinsAndHighway() {
-    const concreteMat = new THREE.MeshStandardMaterial({ map: this.concretePbr.map, color: 0x767a70, roughness: 0.88, metalness: 0.06 });
-    const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x454e54, metalness: 0.55, roughness: 0.5 });
-    const rustMat = new THREE.MeshStandardMaterial({ map: this.rustMetalPbr.map, color: 0x99523d, metalness: 0.4, roughness: 0.65 });
-    const tealMat = new THREE.MeshStandardMaterial({ map: this.tealMetalPbr.map, color: 0x43747d, metalness: 0.4, roughness: 0.65 });
+    const concreteMat = new THREE.MeshStandardMaterial({ map: this.concretePbr.map, normalMap: this.concretePbr.normalMap, roughnessMap: this.concretePbr.roughnessMap, color: 0x85897f, roughness: 0.86, metalness: 0.08 });
+    const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x525c63, metalness: 0.58, roughness: 0.45 });
+    const rustMat = new THREE.MeshStandardMaterial({ map: this.rustMetalPbr.map, normalMap: this.rustMetalPbr.normalMap, roughnessMap: this.rustMetalPbr.roughnessMap, color: 0xaa5e46, metalness: 0.44, roughness: 0.60 });
+    const tealMat = new THREE.MeshStandardMaterial({ map: this.tealMetalPbr.map, normalMap: this.tealMetalPbr.normalMap, roughnessMap: this.tealMetalPbr.roughnessMap, color: 0x4f848f, metalness: 0.44, roughness: 0.60 });
 
     // Long elevated broken highway viaduct running across Sunken Highway Ruins (-135..-65, z=32)
     const deckY = 7.2;
@@ -847,8 +887,8 @@ export class Terrain {
     const cx = 14;
     const cz = 145;
     const cy = this.getHeight(cx, cz);
-    const hullMat = new THREE.MeshStandardMaterial({ map: this.steelMetalPbr.map, color: 0x7c868a, metalness: 0.62, roughness: 0.42 });
-    const panelMat = new THREE.MeshStandardMaterial({ color: 0x264459, metalness: 0.72, roughness: 0.28 });
+    const hullMat = new THREE.MeshStandardMaterial({ map: this.steelMetalPbr.map, normalMap: this.steelMetalPbr.normalMap, roughnessMap: this.steelMetalPbr.roughnessMap, color: 0x8e999e, metalness: 0.65, roughness: 0.38 });
+    const panelMat = new THREE.MeshStandardMaterial({ color: 0x2c526b, metalness: 0.74, roughness: 0.25 });
     const glowMat = new THREE.MeshStandardMaterial({ color: 0xffa644, emissive: 0xff7722, emissiveIntensity: 2.2 });
 
     const dish = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 2.2, 4.5, 16, 1, true), hullMat);
@@ -878,17 +918,17 @@ export class Terrain {
 
     const floor = new THREE.Mesh(
       new THREE.CylinderGeometry(28, 30, 0.5, 32),
-      new THREE.MeshStandardMaterial({ map: this.concretePbr.map, color: 0x453554, roughness: 0.85, metalness: 0.16 }),
+      new THREE.MeshStandardMaterial({ map: this.concretePbr.map, normalMap: this.concretePbr.normalMap, roughnessMap: this.concretePbr.roughnessMap, color: 0x523f64, roughness: 0.82, metalness: 0.16 }),
     );
     floor.position.set(cx, cy + 0.1, cz);
     floor.receiveShadow = true;
     this.scene.add(floor);
 
     const monolithMat = new THREE.MeshStandardMaterial({
-      color: 0xb05cff,
-      emissive: 0x6e20b5,
-      emissiveIntensity: 1.9,
-      roughness: 0.22,
+      color: 0xb866ff,
+      emissive: 0x7422bf,
+      emissiveIntensity: 2.0,
+      roughness: 0.20,
     });
     const ringCount = 14;
     for (let i = 0; i < ringCount; i++) {
@@ -909,8 +949,8 @@ export class Terrain {
 
   _buildOutskirtsAndFissures() {
     // Glowing acid-green radioactive ground fissures & scattered rock boulders + dead wasteland trees
-    const rockMat = new THREE.MeshStandardMaterial({ map: this.concretePbr.map, color: 0x5c5b4f, roughness: 0.94 });
-    const trunkMat = new THREE.MeshStandardMaterial({ map: this.woodPbr.map, color: 0x42382e, roughness: 0.92 });
+    const rockMat = new THREE.MeshStandardMaterial({ map: this.concretePbr.map, normalMap: this.concretePbr.normalMap, roughnessMap: this.concretePbr.roughnessMap, color: 0x6b6a5b, roughness: 0.92 });
+    const trunkMat = new THREE.MeshStandardMaterial({ map: this.woodPbr.map, normalMap: this.woodPbr.normalMap, roughnessMap: this.woodPbr.roughnessMap, color: 0x524538, roughness: 0.90 });
     const fissureMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color(0.85, 1.95, 0.32),
       transparent: true,
@@ -1034,7 +1074,11 @@ export class Terrain {
     const tmpCol = new THREE.Color();
 
     this.grassMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 } },
+      uniforms: {
+        uTime: { value: 0 },
+        uFogColor: { value: new THREE.Color(0x363e28) },
+        uFogDensity: { value: 0.0056 },
+      },
       vertexShader: GRASS_VERT,
       fragmentShader: GRASS_FRAG,
     });
@@ -1299,7 +1343,7 @@ export class Terrain {
     const ac = this.riftArenaCenter;
     const floor = new THREE.Mesh(
       new THREE.CylinderGeometry(this.riftArenaRadius + 1, this.riftArenaRadius + 2, 0.6, 36),
-      new THREE.MeshStandardMaterial({ map: this.concretePbr.map, color: 0x2a362e, roughness: 0.82, metalness: 0.2 }),
+      new THREE.MeshStandardMaterial({ map: this.concretePbr.map, normalMap: this.concretePbr.normalMap, roughnessMap: this.concretePbr.roughnessMap, color: 0x35443a, roughness: 0.78, metalness: 0.22 }),
     );
     floor.position.set(ac.x, -0.3, ac.z);
     floor.receiveShadow = true;
@@ -1410,15 +1454,26 @@ export class Terrain {
     }
   }
 
-  update(dt, elapsed) {
+  update(dt, elapsed, focusPos = null, inRift = false) {
     for (const sm of this.shieldMats) sm.uniforms.uTime.value = elapsed;
     for (const pm of this.radPoolMats) pm.uniforms.uTime.value = elapsed;
-    if (this.grassMat) this.grassMat.uniforms.uTime.value = elapsed;
+    if (this.grassMat) {
+      this.grassMat.uniforms.uTime.value = elapsed;
+      if (this.scene.fog) {
+        this.grassMat.uniforms.uFogColor.value.copy(this.scene.fog.color);
+        this.grassMat.uniforms.uFogDensity.value = this.scene.fog.density;
+      }
+    }
 
     for (const ap of this.animatedProps) {
       ap.mesh.rotation.y += dt * ap.speed;
       ap.mesh.position.y = ap.baseY + Math.sin(elapsed * 2.2) * 0.35;
     }
+
+    if (inRift) return;
+
+    const fx = focusPos ? focusPos.x : 0;
+    const fz = focusPos ? focusPos.z : 0;
 
     for (const vis of this.waypointVisuals.values()) {
       vis.crystal.rotation.y += dt * 1.8;
@@ -1438,6 +1493,7 @@ export class Terrain {
 
     for (const m of this.toxicMists) {
       if (!m.sprite.visible) continue;
+      if (Math.hypot(m.baseX - fx, m.baseZ - fz) > 125) continue;
       m.sprite.position.x = m.baseX + Math.sin(elapsed * 0.45 + m.phase) * 2.2;
       m.sprite.position.z = m.baseZ + Math.cos(elapsed * 0.38 + m.phase) * 2.2;
       m.sprite.material.opacity = 0.28 + Math.sin(elapsed * 0.9 + m.phase) * 0.1;
@@ -1446,33 +1502,36 @@ export class Terrain {
     // Crackling radioactive lightning bolts
     for (const arc of this.radArcs) {
       if (!arc.line.visible) continue;
+      if (Math.hypot(arc.x - fx, arc.z - fz) > 140) continue;
       arc.timer -= dt;
       if (arc.timer <= 0) {
         arc.timer = 0.12 + Math.random() * 0.22;
         const pos = arc.line.geometry.attributes.position;
+        const arr = pos.array;
         for (let k = 0; k < pos.count; k++) {
           const jitter = k === 0 ? 0 : 2.6;
-          pos.setXYZ(
-            k,
-            arc.x + (Math.random() - 0.5) * jitter * 2,
-            arc.y + 2 + k * 3.2,
-            arc.z + (Math.random() - 0.5) * jitter * 2,
-          );
+          const idx = k * 3;
+          arr[idx] = arc.x + (Math.random() - 0.5) * jitter * 2;
+          arr[idx + 1] = arc.y + 2 + k * 3.2;
+          arr[idx + 2] = arc.z + (Math.random() - 0.5) * jitter * 2;
         }
         pos.needsUpdate = true;
       }
     }
 
     for (const sys of this.sporeSystems) {
-      if (!sys.points.visible) continue;
+      if (!sys.points.visible || sys.seeds.length === 0) continue;
+      if (Math.hypot(sys.seeds[0].baseX - fx, sys.seeds[0].baseZ - fz) > 110) continue;
       const attr = sys.points.geometry.attributes.position;
+      const arr = attr.array;
       for (let i = 0; i < sys.seeds.length; i++) {
         const sd = sys.seeds[i];
-        let y = attr.getY(i) + sd.speed * dt;
+        const idx = i * 3;
+        let y = arr[idx + 1] + sd.speed * dt;
         if (y > sd.baseY + 8.5) y = sd.baseY + 0.35;
-        const x = sd.baseX + Math.sin(elapsed * 1.1 + sd.phase) * 0.55;
-        const z = sd.baseZ + Math.cos(elapsed * 0.9 + sd.phase) * 0.55;
-        attr.setXYZ(i, x, y, z);
+        arr[idx] = sd.baseX + Math.sin(elapsed * 1.1 + sd.phase) * 0.55;
+        arr[idx + 1] = y;
+        arr[idx + 2] = sd.baseZ + Math.cos(elapsed * 0.9 + sd.phase) * 0.55;
       }
       attr.needsUpdate = true;
     }

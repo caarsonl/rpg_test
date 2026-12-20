@@ -21,7 +21,7 @@ const BRIGHT_PASS_FRAG = `
     soft = clamp(soft, 0.0, 2.0 * uKnee);
     soft = soft * soft / (4.0 * uKnee + 0.00001);
     float contrib = max(soft, br - uThreshold) / max(br, 0.00001);
-    gl_FragColor = vec4(c * clamp(contrib, 0.0, 2.4), 1.0);
+    gl_FragColor = vec4(c * clamp(contrib, 0.0, 2.2), 1.0);
   }
 `;
 
@@ -44,10 +44,13 @@ const BLUR_FRAG = `
 
 const COMPOSITE_FRAG = `
   uniform sampler2D tScene;
-  uniform sampler2D tBloom;
+  uniform sampler2D tBloomTight;
+  uniform sampler2D tBloomWide;
+  uniform vec2 uSceneTexel;
   uniform float uExposure;
   uniform float uBloomStrength;
   uniform float uVignette;
+  uniform float uSharpness;
   uniform float uTime;
   varying vec2 vUv;
 
@@ -68,22 +71,37 @@ const COMPOSITE_FRAG = `
 
   void main() {
     vec3 hdr = texture2D(tScene, vUv).rgb;
-    vec3 bloom = texture2D(tBloom, vUv).rgb * uBloomStrength;
+
+    // Lightweight RCAS-style unsharp micro-contrast so PBR textures stay razor-sharp
+    if (uSharpness > 0.001) {
+      vec3 n = texture2D(tScene, vUv + vec2(0.0, uSceneTexel.y)).rgb;
+      vec3 s = texture2D(tScene, vUv - vec2(0.0, uSceneTexel.y)).rgb;
+      vec3 e = texture2D(tScene, vUv + vec2(uSceneTexel.x, 0.0)).rgb;
+      vec3 w = texture2D(tScene, vUv - vec2(uSceneTexel.x, 0.0)).rgb;
+      vec3 blur = (n + s + e + w) * 0.25;
+      hdr = max(vec3(0.0), hdr + (hdr - blur) * uSharpness);
+    }
+
+    vec3 bloom = (
+      texture2D(tBloomTight, vUv).rgb * 0.58 +
+      texture2D(tBloomWide, vUv).rgb * 0.62
+    ) * uBloomStrength;
 
     vec3 col = (hdr + bloom) * uExposure;
     col = acesFilm(col);
 
-    // Subtle twilight color grade: cool deep shadows, warm sunset highlights
+    // Subtle lift so shadow faces never crush to flat black + cinematic cool/warm grade
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    col *= mix(vec3(0.95, 1.01, 1.05), vec3(1.04, 1.01, 0.96), smoothstep(0.18, 0.82, luma));
-    col = mix(vec3(luma), col, 1.11);
+    col = max(col, col * 1.0 + vec3(0.010, 0.016, 0.014) * (1.0 - smoothstep(0.0, 0.30, luma)));
+    col *= mix(vec3(0.95, 1.02, 1.05), vec3(1.04, 1.01, 0.96), smoothstep(0.18, 0.82, luma));
+    col = mix(vec3(luma), col, 1.13);
 
     // Soft cinematic edge vignette
     vec2 vigUv = vUv * 2.0 - 1.0;
-    float vig = 1.0 - dot(vigUv * vec2(0.88, 1.0), vigUv * vec2(0.88, 1.0)) * uVignette;
-    col *= clamp(vig, 0.60, 1.0);
+    float vig = 1.0 - dot(vigUv * vec2(0.86, 0.96), vigUv * vec2(0.86, 0.96)) * uVignette;
+    col *= clamp(vig, 0.66, 1.0);
 
-    // Linear to sRGB + micro-dither
+    // Linear to sRGB + micro-dither (eliminates sky banding)
     col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.2));
     col += (hash12(gl_FragCoord.xy + fract(uTime) * 17.0) - 0.5) / 255.0;
 
@@ -97,8 +115,10 @@ export class PostProcessor {
     this.isMobile = isMobile;
     this.enabled = Boolean(initiallyEnabled);
     this.exposure = 1.18;
-    this.bloomStrength = isMobile ? 0.62 : 0.82;
+    this.bloomStrength = isMobile ? 0.58 : 0.76;
     this._initialized = false;
+    this._lastW = 0;
+    this._lastH = 0;
 
     if (this.enabled) {
       this._initTargets();
@@ -120,8 +140,12 @@ export class PostProcessor {
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     const w = Math.max(2, size.x);
     const h = Math.max(2, size.y);
-    const quarterW = Math.max(2, Math.floor(w / 4));
-    const quarterH = Math.max(2, Math.floor(h / 4));
+    const qW = Math.max(2, Math.floor(w / 4));
+    const qH = Math.max(2, Math.floor(h / 4));
+    const eW = Math.max(2, Math.floor(w / 8));
+    const eH = Math.max(2, Math.floor(h / 8));
+    this._lastW = w;
+    this._lastH = h;
 
     this.sceneRT = new THREE.WebGLRenderTarget(w, h, {
       type: rtType,
@@ -139,9 +163,11 @@ export class PostProcessor {
       stencilBuffer: false,
     };
 
-    this.brightRT = new THREE.WebGLRenderTarget(quarterW, quarterH, bloomOpts);
-    this.blurA = new THREE.WebGLRenderTarget(quarterW, quarterH, bloomOpts);
-    this.blurB = new THREE.WebGLRenderTarget(quarterW, quarterH, bloomOpts);
+    this.brightRT = new THREE.WebGLRenderTarget(qW, qH, bloomOpts);
+    this.blurA = new THREE.WebGLRenderTarget(qW, qH, bloomOpts);
+    this.blurB = new THREE.WebGLRenderTarget(qW, qH, bloomOpts);
+    this.wideA = new THREE.WebGLRenderTarget(eW, eH, bloomOpts);
+    this.wideB = new THREE.WebGLRenderTarget(eW, eH, bloomOpts);
 
     this.quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.quadGeo = new THREE.PlaneGeometry(2, 2);
@@ -149,8 +175,8 @@ export class PostProcessor {
     this.brightMat = new THREE.ShaderMaterial({
       uniforms: {
         tDiffuse: { value: null },
-        uThreshold: { value: 0.88 },
-        uKnee: { value: 0.45 },
+        uThreshold: { value: 0.90 },
+        uKnee: { value: 0.44 },
       },
       vertexShader: FULLSCREEN_VERT,
       fragmentShader: BRIGHT_PASS_FRAG,
@@ -161,7 +187,7 @@ export class PostProcessor {
     this.blurMat = new THREE.ShaderMaterial({
       uniforms: {
         tDiffuse: { value: null },
-        uTexelSize: { value: new THREE.Vector2(1 / quarterW, 1 / quarterH) },
+        uTexelSize: { value: new THREE.Vector2(1 / qW, 1 / qH) },
         uDirection: { value: new THREE.Vector2(1, 0) },
       },
       vertexShader: FULLSCREEN_VERT,
@@ -173,10 +199,13 @@ export class PostProcessor {
     this.compositeMat = new THREE.ShaderMaterial({
       uniforms: {
         tScene: { value: this.sceneRT.texture },
-        tBloom: { value: this.blurB.texture },
+        tBloomTight: { value: this.blurB.texture },
+        tBloomWide: { value: this.wideB.texture },
+        uSceneTexel: { value: new THREE.Vector2(1 / w, 1 / h) },
         uExposure: { value: this.exposure },
         uBloomStrength: { value: this.bloomStrength },
-        uVignette: { value: 0.22 },
+        uVignette: { value: 0.20 },
+        uSharpness: { value: this.isMobile ? 0.14 : 0.22 },
         uTime: { value: 0 },
       },
       vertexShader: FULLSCREEN_VERT,
@@ -195,7 +224,15 @@ export class PostProcessor {
       this.renderer.toneMapping = THREE.NoToneMapping;
     } else {
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = this.exposure;
+      // Match composite bloom-ON apparent brightness closely when bloom is OFF
+      this.renderer.toneMappingExposure = this.exposure * 1.04;
+    }
+  }
+
+  setExposure(exp) {
+    this.exposure = exp;
+    if (!this.enabled) {
+      this.renderer.toneMappingExposure = this.exposure * 1.04;
     }
   }
 
@@ -210,13 +247,22 @@ export class PostProcessor {
     const dpr = this.renderer.getPixelRatio();
     const w = Math.max(2, Math.floor(cssW * dpr));
     const h = Math.max(2, Math.floor(cssH * dpr));
-    const quarterW = Math.max(2, Math.floor(w / 4));
-    const quarterH = Math.max(2, Math.floor(h / 4));
+    if (w === this._lastW && h === this._lastH) return;
+    this._lastW = w;
+    this._lastH = h;
+
+    const qW = Math.max(2, Math.floor(w / 4));
+    const qH = Math.max(2, Math.floor(h / 4));
+    const eW = Math.max(2, Math.floor(w / 8));
+    const eH = Math.max(2, Math.floor(h / 8));
 
     this.sceneRT.setSize(w, h);
-    this.brightRT.setSize(quarterW, quarterH);
-    this.blurA.setSize(quarterW, quarterH);
-    this.blurB.setSize(quarterW, quarterH);
+    this.brightRT.setSize(qW, qH);
+    this.blurA.setSize(qW, qH);
+    this.blurB.setSize(qW, qH);
+    this.wideA.setSize(eW, eH);
+    this.wideB.setSize(eW, eH);
+    this.compositeMat.uniforms.uSceneTexel.value.set(1 / w, 1 / h);
   }
 
   render(scene, camera, elapsed = 0) {
@@ -240,22 +286,35 @@ export class PostProcessor {
     r.setRenderTarget(this.brightRT);
     r.render(this.quadScene, this.quadCamera);
 
-    // 3. Fast separable Gaussian blur (quarter-res)
+    // 3. Tight separable Gaussian blur (quarter-res)
     this.quadMesh.material = this.blurMat;
     this.blurMat.uniforms.uTexelSize.value.set(1 / this.blurA.width, 1 / this.blurA.height);
     this.blurMat.uniforms.tDiffuse.value = this.brightRT.texture;
-    this.blurMat.uniforms.uDirection.value.set(1.5, 0);
+    this.blurMat.uniforms.uDirection.value.set(1.25, 0);
     r.setRenderTarget(this.blurA);
     r.render(this.quadScene, this.quadCamera);
 
     this.blurMat.uniforms.tDiffuse.value = this.blurA.texture;
-    this.blurMat.uniforms.uDirection.value.set(0, 1.5);
+    this.blurMat.uniforms.uDirection.value.set(0, 1.25);
     r.setRenderTarget(this.blurB);
     r.render(this.quadScene, this.quadCamera);
 
-    // 4. Composite HDR + Bloom + ACES filmic + vignette
+    // 4. Wide soft halo blur (eighth-res — ultra cheap!)
+    this.blurMat.uniforms.uTexelSize.value.set(1 / this.wideA.width, 1 / this.wideA.height);
+    this.blurMat.uniforms.tDiffuse.value = this.blurB.texture;
+    this.blurMat.uniforms.uDirection.value.set(1.6, 0);
+    r.setRenderTarget(this.wideA);
+    r.render(this.quadScene, this.quadCamera);
+
+    this.blurMat.uniforms.tDiffuse.value = this.wideA.texture;
+    this.blurMat.uniforms.uDirection.value.set(0, 1.6);
+    r.setRenderTarget(this.wideB);
+    r.render(this.quadScene, this.quadCamera);
+
+    // 5. Composite HDR + Dual Bloom + Sharpening + ACES filmic + vignette
     this.compositeMat.uniforms.tScene.value = this.sceneRT.texture;
-    this.compositeMat.uniforms.tBloom.value = this.blurB.texture;
+    this.compositeMat.uniforms.tBloomTight.value = this.blurB.texture;
+    this.compositeMat.uniforms.tBloomWide.value = this.wideB.texture;
     this.compositeMat.uniforms.uExposure.value = this.exposure;
     this.compositeMat.uniforms.uBloomStrength.value = this.bloomStrength;
     this.compositeMat.uniforms.uTime.value = elapsed;
@@ -270,6 +329,8 @@ export class PostProcessor {
     this.brightRT?.dispose();
     this.blurA?.dispose();
     this.blurB?.dispose();
+    this.wideA?.dispose();
+    this.wideB?.dispose();
     this.quadGeo?.dispose();
     this.brightMat?.dispose();
     this.blurMat?.dispose();

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createSoftGlowTexture } from './PbrTextures.js';
+import { createSoftGlowTexture } from './PbrTextures.js?v=5.2';
 
 const PARTICLE_VERT = `
   uniform float uPixelRatio;

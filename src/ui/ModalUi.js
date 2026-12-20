@@ -1508,6 +1508,9 @@ export class ModalUi {
         ${this._renderGfxSegRow('Render Resolution', 'Internal pixel ratio scaling (lower boosts framerate).', 'renderScale', 'num', s.renderScale, [
           [0.75, '0.75×'], [1.0, '1.0×'], [1.25, '1.25×'], [1.5, '1.5×'], [2.0, 'Native'],
         ])}
+        ${this._renderGfxSegRow('Adaptive Resolution', 'Automatically trims resolution slightly if FPS dips below 36.', 'autoScale', 'bool', s.autoScale !== false, [
+          [false, 'Off'], [true, 'Auto'],
+        ])}
         ${this._renderGfxSegRow('Shadow Quality', 'Directional sunlight shadow map resolution.', 'shadows', 'str', s.shadows, [
           ['off', 'Off'], ['low', 'Low'], ['med', 'Med'], ['high', 'High'],
         ])}
@@ -1594,7 +1597,7 @@ export class ModalUi {
         this.titleEl.textContent = 'MONSTER BESTIARY, TITLES & MED BAY';
         this.subtitleEl.textContent = 'Track slain mutants & World Bosses, inspect drop tables, equip Titles, and heal for free.';
       } else {
-        this.titleEl.textContent = 'ASHLINE FIELD TERMINAL v5.0';
+        this.titleEl.textContent = 'ASHLINE FIELD TERMINAL v5.2';
         this.subtitleEl.textContent = '6-Slot Gear, Stat Points, Buff Stims, Raid Rifts, Gems, Stash Bank, Garage & Settings.';
       }
 

@@ -1,33 +1,33 @@
 import * as THREE from 'three';
 import { WAYPOINTS } from './data/GameData.js?v=5.1';
-import { SkyBackdrop } from './world/SkyBackdrop.js?v=5.1';
-import { Terrain } from './world/Terrain.js?v=5.1';
+import { SkyBackdrop } from './world/SkyBackdrop.js?v=5.2';
+import { Terrain } from './world/Terrain.js?v=5.2';
 import { InteractiveProps } from './world/InteractiveProps.js?v=5.1';
 import { LootDropManager } from './world/LootDropManager.js?v=5.1';
-import { Player } from './entities/Player.js?v=5.1';
-import { CompanionDrone } from './entities/CompanionDrone.js?v=5.1';
-import { EnemyManager } from './entities/EnemyManager.js?v=5.1';
-import { NpcManager } from './entities/NpcManager.js?v=5.1';
-import { AiRunnerManager } from './entities/AiRunnerManager.js?v=5.1';
+import { Player } from './entities/Player.js?v=5.2';
+import { CompanionDrone } from './entities/CompanionDrone.js?v=5.2';
+import { EnemyManager } from './entities/EnemyManager.js?v=5.2';
+import { NpcManager } from './entities/NpcManager.js?v=5.2';
+import { AiRunnerManager } from './entities/AiRunnerManager.js?v=5.2';
 import { InventorySystem } from './systems/InventorySystem.js?v=5.1';
 import { ProgressionSystem } from './systems/ProgressionSystem.js?v=5.1';
 import { QuestSystem } from './systems/QuestSystem.js?v=5.1';
-import { HarvestSystem } from './systems/HarvestSystem.js?v=5.1';
+import { HarvestSystem } from './systems/HarvestSystem.js?v=5.2';
 import { WorldEventSystem } from './systems/WorldEventSystem.js?v=5.1';
 import { DungeonSystem } from './systems/DungeonSystem.js?v=5.1';
 import { SaveSystem } from './systems/SaveSystem.js?v=5.1';
 import { SoundSynth } from './systems/SoundSynth.js?v=5.1';
-import { Hud } from './ui/Hud.js?v=5.1';
-import { Minimap } from './ui/Minimap.js?v=5.1';
-import { ModalUi } from './ui/ModalUi.js?v=5.1';
+import { Hud } from './ui/Hud.js?v=5.2';
+import { Minimap } from './ui/Minimap.js?v=5.2';
+import { ModalUi } from './ui/ModalUi.js?v=5.2';
 import { WorldMapUi } from './ui/WorldMapUi.js?v=5.1';
 import { ActivityFeedUi } from './ui/ActivityFeedUi.js?v=5.1';
-import { MainMenuUi } from './ui/MainMenuUi.js?v=5.1';
+import { MainMenuUi } from './ui/MainMenuUi.js?v=5.2';
 import { MobileControls } from './ui/MobileControls.js?v=5.1';
-import { setTextureAnisotropy } from './graphics/PbrTextures.js';
-import { PostProcessor } from './graphics/PostProcessor.js?v=5.1';
-import { VfxSystem } from './graphics/VfxSystem.js?v=5.1';
-import { GraphicsSettings } from './graphics/GraphicsSettings.js?v=5.1';
+import { setTextureAnisotropy, setTextureQuality } from './graphics/PbrTextures.js?v=5.2';
+import { PostProcessor } from './graphics/PostProcessor.js?v=5.2';
+import { VfxSystem } from './graphics/VfxSystem.js?v=5.2';
+import { GraphicsSettings } from './graphics/GraphicsSettings.js?v=5.2';
 
 const isMobile =
   window.matchMedia('(pointer: coarse)').matches ||
@@ -35,8 +35,8 @@ const isMobile =
   navigator.maxTouchPoints > 0;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x1b2219);
-scene.fog = new THREE.FogExp2(0x363e28, 0.0054);
+scene.background = new THREE.Color(0x1b241b);
+scene.fog = new THREE.FogExp2(0x3a422c, 0.0050);
 
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 520);
 
@@ -48,12 +48,15 @@ const gpuName = [
   dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '',
 ].join(' ');
 const isSoftwareGpu = /swiftshader|llvmpipe|softpipe|software|mesa offscreen/i.test(gpuName);
-setTextureAnisotropy(isSoftwareGpu || isMobile ? 1 : 4);
+const maxAniso = renderer.capabilities?.getMaxAnisotropy?.() || 1;
+setTextureAnisotropy(isSoftwareGpu ? 1 : Math.min(maxAniso, isMobile ? 2 : 8));
+setTextureQuality(isSoftwareGpu || isMobile ? 'mobile' : 'desktop');
 
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(isSoftwareGpu ? 1 : Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = isSoftwareGpu ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+if (isMobile) renderer.shadowMap.autoUpdate = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.appendChild(renderer.domElement);
 
@@ -62,13 +65,15 @@ const graphicsSettings = new GraphicsSettings({ isMobile, isSoftwareGpu });
 const postProcessor = new PostProcessor(renderer, isMobile || isSoftwareGpu, Boolean(graphicsSettings.state.bloom));
 
 // Fallout twilight lighting (modulated dynamically by Day/Night cycle)
-const baseHemiIntensity = isSoftwareGpu ? 1.6 : 1.16;
-const baseSunIntensity = 2.05;
-const hemiLight = new THREE.HemisphereLight(0xd2e6b0, 0x56523b, baseHemiIntensity);
+const baseHemiIntensity = isSoftwareGpu ? 1.85 : 1.28;
+const baseSunIntensity = 2.15;
+const hemiLight = new THREE.HemisphereLight(0xd8ecc0, 0x625d44, baseHemiIntensity);
 scene.add(hemiLight);
+const ambientFill = new THREE.AmbientLight(0xd2e4d8, isSoftwareGpu ? 0.52 : 0.16);
+scene.add(ambientFill);
 
 const sunOffset = new THREE.Vector3(58, 46, -82);
-const sunLight = new THREE.DirectionalLight(0xffe094, baseSunIntensity);
+const sunLight = new THREE.DirectionalLight(0xffe49e, baseSunIntensity);
 sunLight.position.copy(sunOffset);
 sunLight.castShadow = true;
 const initialShadowSize = isSoftwareGpu ? 512 : isMobile ? 1024 : 2048;
@@ -85,10 +90,10 @@ sunLight.shadow.normalBias = 0.045;
 scene.add(sunLight);
 scene.add(sunLight.target);
 
-const rimLight = new THREE.DirectionalLight(0x88f062, 0.72);
+const rimLight = new THREE.DirectionalLight(0x88f572, 0.78);
 rimLight.position.set(-52, 30, 68);
 
-// Core v4.0 Single-Player MMORPG Systems
+// Core v5.2 Single-Player MMORPG Systems
 const sound = new SoundSynth();
 const hud = new Hud(camera);
 const minimap = new Minimap('minimap-canvas');
@@ -136,6 +141,7 @@ graphicsSettings.attachTargets({
   sunLight,
   rimLight,
   hemiLight,
+  ambientFill,
   postProcessor,
   terrain,
   skyBackdrop,
@@ -221,7 +227,7 @@ const mainMenuUi = new MainMenuUi(player, inventory, quests, progression, saveSy
 mainMenuUi.enemyManager = enemyManager;
 modalUi.mainMenuUi = mainMenuUi;
 
-activityFeed.push('WORLD', 'Isotope Basin v5.1 Online — 6-Slot RPG Paper-Doll, Stash Bank & 3D Loot Beams active!', '#9eff78');
+activityFeed.push('WORLD', 'Isotope Basin v5.2 Online — Upgraded PBR Normal Maps, Dual Bloom & Adaptive Perf active!', '#9eff78');
 activityFeed.push('RAD', 'Tip: Tap INV (I) to spend Stat Points, compare gear & drink 90s Buff Stims!', '#b8ff3d');
 
 function interactNearest() {
@@ -356,6 +362,15 @@ const clock = new THREE.Clock();
 const fpsEl = document.getElementById('fps-badge');
 let fpsFrames = 0;
 let fpsLastTime = performance.now();
+let lastMinimapTime = 0;
+let lastWorldMapTime = 0;
+let lastShadowX = 9999;
+let lastShadowZ = 9999;
+let shadowFrameCount = 0;
+let autoScaleCooldown = 0;
+let emaFps = 60;
+let lastScalePerfCheck = performance.now();
+let scaleFrames = 0;
 const tmpFogCol = new THREE.Color();
 const tmpSkyCol = new THREE.Color();
 
@@ -371,14 +386,14 @@ function animate() {
   scheduleNextFrame();
   const dt = Math.min(clock.getDelta(), 0.05);
   const elapsed = clock.elapsedTime;
-
-  terrain.update(dt, elapsed);
-  vfx.update(dt);
+  const nowMs = performance.now();
 
   const curHemiBase = graphicsSettings.targetHemiIntensity ?? baseHemiIntensity;
 
   // Live 3D Cinematic Orbit Camera while on Main Menu (sweeps across Meltdown Reactor & Sanctuary)
   if (mainMenuUi.isOpen) {
+    terrain.update(dt, elapsed, camera.position, false);
+    vfx.update(dt);
     vfx.clearCameraShake();
     player.resetCameraSnap();
     const orbitAngle = elapsed * 0.14 + 0.55;
@@ -396,6 +411,10 @@ function animate() {
     hemiLight.intensity = curHemiBase * phase.hemiMult;
     scene.fog.color.lerp(ZONE_ATMOSPHERE.meltdown.fogColor, Math.min(1, dt * 2));
     scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, 0.0052, Math.min(1, dt * 2));
+    if (isMobile && sunLight.castShadow) {
+      shadowFrameCount++;
+      if (shadowFrameCount % 4 === 0) renderer.shadowMap.needsUpdate = true;
+    }
 
     postProcessor.render(scene, camera, elapsed);
     return;
@@ -404,6 +423,10 @@ function animate() {
   vfx.setListenerPos(player.position);
 
   const uiPaused = Boolean(modalUi.isOpen || worldMapUi.isOpen);
+  if (!uiPaused) {
+    terrain.update(dt, elapsed, player.position, dungeonSystem.isInRift);
+    vfx.update(dt);
+  }
 
   let radRate = 0;
   if (!uiPaused) {
@@ -436,13 +459,25 @@ function animate() {
     radRate = terrain.getRadiationRate(player.position, worldEvents.stormActive);
   }
 
-  // Dynamic shadow camera snap around player
+  // Dynamic shadow camera snap around player (+ mobile shadow-pass throttling)
   if (sunLight.castShadow && sunLight.shadow.mapSize.x > 0) {
     const shadowTexelSize = (shadowExtent * 2) / sunLight.shadow.mapSize.x;
     const snapX = Math.round(player.position.x / shadowTexelSize) * shadowTexelSize;
     const snapZ = Math.round(player.position.z / shadowTexelSize) * shadowTexelSize;
+    const moved = Math.hypot(snapX - lastShadowX, snapZ - lastShadowZ) > 0.35;
     sunLight.target.position.set(snapX, 0, snapZ);
     sunLight.position.set(snapX + sunOffset.x, sunOffset.y, snapZ + sunOffset.z);
+    if (isMobile) {
+      shadowFrameCount++;
+      if (!uiPaused && (moved || shadowFrameCount % 3 === 0)) {
+        renderer.shadowMap.needsUpdate = true;
+        lastShadowX = snapX;
+        lastShadowZ = snapZ;
+      }
+    } else if (moved) {
+      lastShadowX = snapX;
+      lastShadowZ = snapZ;
+    }
   }
 
   const nearestNpc = npcManager.update(dt, elapsed, player.position);
@@ -497,35 +532,64 @@ function animate() {
   hud.updateBossBar(enemyManager.getActiveBoss(player.position));
   hud.updateTimers(dt);
 
-  minimap.render(player, terrain, npcManager.npcs, enemyManager.enemies, harvestSystem.nodes, {
-    discoveredWaypoints: progression.discoveredWaypoints,
-    chests: interactiveProps.chests,
-    activeEvent: worldEvents.getActiveEventSummary(player.position),
-    stormActive: worldEvents.stormActive,
-    inRift: dungeonSystem.isInRift,
-    aiRunners: aiRunnerManager.runners,
-    lootDrops: lootDropManager.drops,
-  });
+  // Throttle 2D canvas minimap to ~20 Hz for huge mobile & PC CPU savings with zero perceived lag
+  if (nowMs - lastMinimapTime >= 50) {
+    lastMinimapTime = nowMs;
+    minimap.render(player, terrain, npcManager.npcs, enemyManager.enemies, harvestSystem.nodes, {
+      discoveredWaypoints: progression.discoveredWaypoints,
+      chests: interactiveProps.chests,
+      activeEvent: worldEvents.getActiveEventSummary(player.position),
+      stormActive: worldEvents.stormActive,
+      inRift: dungeonSystem.isInRift,
+      aiRunners: aiRunnerManager.runners,
+      lootDrops: lootDropManager.drops,
+    });
+  }
 
-  if (worldMapUi.isOpen) {
+  if (worldMapUi.isOpen && nowMs - lastWorldMapTime >= 66) {
+    lastWorldMapTime = nowMs;
     worldMapUi.render();
   }
 
   postProcessor.render(scene, camera, elapsed);
 
+  // Smart Adaptive Resolution Scaling (skips software GPUs so headless/CPU renders don't thrash)
+  if (!isSoftwareGpu && !uiPaused && graphicsSettings.state.autoScale) {
+    scaleFrames++;
+    autoScaleCooldown = Math.max(0, autoScaleCooldown - dt);
+    const scaleSpan = nowMs - lastScalePerfCheck;
+    if (scaleSpan >= 900) {
+      const sampleFps = (scaleFrames * 1000) / scaleSpan;
+      emaFps = emaFps * 0.55 + sampleFps * 0.45;
+      scaleFrames = 0;
+      lastScalePerfCheck = nowMs;
+      if (autoScaleCooldown <= 0) {
+        if (emaFps < 36 && graphicsSettings.dynamicDprMult > 0.62) {
+          graphicsSettings.applyDynamicScale(graphicsSettings.dynamicDprMult - 0.10);
+          autoScaleCooldown = 2.0;
+        } else if (emaFps > 55 && graphicsSettings.dynamicDprMult < 1.0) {
+          graphicsSettings.applyDynamicScale(graphicsSettings.dynamicDprMult + 0.08);
+          autoScaleCooldown = 2.5;
+        }
+      }
+    }
+  } else {
+    scaleFrames = 0;
+    lastScalePerfCheck = nowMs;
+  }
+
   if (graphicsSettings.state.showFps && fpsEl) {
     fpsFrames++;
-    const now = performance.now();
-    const span = now - fpsLastTime;
+    const span = nowMs - fpsLastTime;
     if (span >= 350) {
       const fps = Math.round((fpsFrames * 1000) / span);
       fpsEl.textContent = `${fps} FPS`;
       fpsFrames = 0;
-      fpsLastTime = now;
+      fpsLastTime = nowMs;
     }
   } else {
     fpsFrames = 0;
-    fpsLastTime = performance.now();
+    fpsLastTime = nowMs;
   }
 }
 

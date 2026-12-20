@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createEnemyMesh } from '../world/ProceduralAssets.js?v=5.1';
+import { createEnemyMesh } from '../world/ProceduralAssets.js?v=5.2';
 
 const ARCHETYPES = {
   spore_hound: {

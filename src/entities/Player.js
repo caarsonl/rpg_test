@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createScavengerMesh } from '../world/ProceduralAssets.js?v=5.1';
+import { createScavengerMesh } from '../world/ProceduralAssets.js?v=5.2';
 import { SKIFF_SKINS } from '../data/GameData.js?v=5.1';
 
 export class Player {

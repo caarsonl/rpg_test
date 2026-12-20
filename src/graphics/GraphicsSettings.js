@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { createEnvironmentMap } from './PbrTextures.js';
+import { createEnvironmentMap } from './PbrTextures.js?v=5.2';
 
 const STORAGE_KEY = 'ashline_gfx_settings_v1';
 
 export const GFX_PRESETS = {
   low: {
     preset: 'low',
-    renderScale: 0.75,
+    renderScale: 0.78,
+    autoScale: true,
     shadows: 'off',
     bloom: false,
     bloomStrength: 0.55,
@@ -16,27 +17,29 @@ export const GFX_PRESETS = {
     atmosphereShaders: false,
     cameraShake: true,
     fov: 58,
-    exposure: 1.18,
+    exposure: 1.24,
     showFps: false,
   },
   medium: {
     preset: 'medium',
     renderScale: 1.0,
+    autoScale: true,
     shadows: 'med',
     bloom: false,
     bloomStrength: 0.65,
-    ibl: false,
+    ibl: true,
     foliage: 'half',
     particles: 'med',
     atmosphereShaders: true,
     cameraShake: true,
     fov: 58,
-    exposure: 1.18,
+    exposure: 1.20,
     showFps: false,
   },
   high: {
     preset: 'high',
     renderScale: 1.25,
+    autoScale: true,
     shadows: 'med',
     bloom: true,
     bloomStrength: 0.72,
@@ -52,6 +55,7 @@ export const GFX_PRESETS = {
   ultra: {
     preset: 'ultra',
     renderScale: 2.0,
+    autoScale: false,
     shadows: 'high',
     bloom: true,
     bloomStrength: 0.85,
@@ -74,7 +78,8 @@ export class GraphicsSettings {
     this.targets = null;
     this.envMapTexture = null;
     this.defaultPresetName = isSoftwareGpu ? 'low' : isMobile ? 'medium' : 'high';
-    this.targetHemiIntensity = 1.18;
+    this.targetHemiIntensity = 1.28;
+    this.dynamicDprMult = 1.0;
     this.state = this._load();
   }
 
@@ -94,7 +99,7 @@ export class GraphicsSettings {
       if (Number.isFinite(Number(parsed.fov))) merged.fov = THREE.MathUtils.clamp(Number(parsed.fov), 48, 78);
       if (Number.isFinite(Number(parsed.exposure))) merged.exposure = THREE.MathUtils.clamp(Number(parsed.exposure), 0.75, 1.55);
       if (Number.isFinite(Number(parsed.bloomStrength))) merged.bloomStrength = THREE.MathUtils.clamp(Number(parsed.bloomStrength), 0.0, 1.5);
-      for (const bk of ['bloom', 'ibl', 'cameraShake', 'showFps', 'atmosphereShaders']) {
+      for (const bk of ['bloom', 'ibl', 'cameraShake', 'showFps', 'atmosphereShaders', 'autoScale']) {
         if (typeof parsed[bk] === 'boolean' && bk in merged) merged[bk] = parsed[bk];
       }
       return merged;
@@ -128,6 +133,7 @@ export class GraphicsSettings {
     const p = GFX_PRESETS[presetName];
     if (!p) return;
     const keepFps = this.state.showFps;
+    this.dynamicDprMult = 1.0;
     this.state = { ...p, showFps: keepFps };
     this.save();
     this.applyAll();
@@ -135,6 +141,7 @@ export class GraphicsSettings {
   }
 
   resetDefaults() {
+    this.dynamicDprMult = 1.0;
     this.state = { ...GFX_PRESETS[this.defaultPresetName] };
     this.save();
     this.applyAll();
@@ -144,7 +151,10 @@ export class GraphicsSettings {
   setOption(key, value) {
     if (!(key in this.state)) return;
     this.state[key] = value;
-    if (key !== 'showFps' && key !== 'cameraShake' && key !== 'fov' && key !== 'exposure') {
+    if (key === 'renderScale' || key === 'autoScale') {
+      this.dynamicDprMult = 1.0;
+    }
+    if (key !== 'showFps' && key !== 'cameraShake' && key !== 'fov' && key !== 'exposure' && key !== 'autoScale') {
       this.state.preset = 'custom';
     }
     this.save();
@@ -157,7 +167,7 @@ export class GraphicsSettings {
         this.targets.camera.updateProjectionMatrix();
       } else if (key === 'exposure') {
         const exp = THREE.MathUtils.clamp(Number.isFinite(Number(value)) ? Number(value) : 1.18, 0.75, 1.55);
-        this.targets.postProcessor.exposure = exp;
+        this.targets.postProcessor.setExposure?.(exp);
       } else if (key === 'bloomStrength') {
         const bs = THREE.MathUtils.clamp(Number.isFinite(Number(value)) ? Number(value) : 0.75, 0.0, 1.5);
         this.targets.postProcessor.bloomStrength = bs;
@@ -168,6 +178,30 @@ export class GraphicsSettings {
 
     this.applyAll();
     this._emit();
+  }
+
+  applyDynamicScale(mult) {
+    if (!this.targets || !this.state.autoScale) return;
+    const clamped = THREE.MathUtils.clamp(mult, 0.60, 1.0);
+    if (Math.abs(clamped - this.dynamicDprMult) < 0.04) return;
+    this.dynamicDprMult = clamped;
+    this._applyResolutionOnly();
+  }
+
+  _applyResolutionOnly() {
+    if (!this.targets) return;
+    const { renderer, postProcessor } = this.targets;
+    const s = this.state;
+    const maxDpr = Math.min(window.devicePixelRatio || 1, 2);
+    const baseDpr = s.renderScale >= 1.99
+      ? maxDpr
+      : Math.max(0.5, Math.min(maxDpr, s.renderScale));
+    const effectiveDpr = Math.max(0.5, Math.min(maxDpr, baseDpr * (s.autoScale ? this.dynamicDprMult : 1.0)));
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    renderer.setPixelRatio(effectiveDpr);
+    renderer.setSize(w, h);
+    postProcessor.setSize(w, h);
   }
 
   getPresetLabel() {
@@ -183,6 +217,7 @@ export class GraphicsSettings {
       sunLight,
       rimLight,
       hemiLight,
+      ambientFill,
       postProcessor,
       terrain,
       skyBackdrop,
@@ -190,15 +225,10 @@ export class GraphicsSettings {
     } = this.targets;
     const s = this.state;
 
-    // 1. Resolution / Render Scale
-    const maxDpr = Math.min(window.devicePixelRatio || 1, 2);
-    const targetDpr = s.renderScale >= 1.99
-      ? maxDpr
-      : Math.max(0.5, Math.min(maxDpr, s.renderScale));
+    // 1. Resolution / Render Scale (honors adaptive dynamic resolution multiplier)
+    this._applyResolutionOnly();
     const w = window.innerWidth;
     const h = window.innerHeight;
-    renderer.setPixelRatio(targetDpr);
-    renderer.setSize(w, h);
 
     // 2. Camera FOV
     const fovNum = Number(s.fov);
@@ -233,27 +263,25 @@ export class GraphicsSettings {
       renderer.shadowMap.needsUpdate = true;
     }
 
-    // 4. Environment IBL Reflections & Rim Fill Lighting
+    // 4. Environment IBL Reflections & Fill Lighting (keep rim + ambient fill active on LOW so nothing crushes to black)
     if (s.ibl) {
       if (!this.envMapTexture) {
         this.envMapTexture = createEnvironmentMap(renderer);
       }
       scene.environment = this.envMapTexture;
-      scene.environmentIntensity = 0.85;
-      this.targetHemiIntensity = 1.18;
-      hemiLight.intensity = 1.18;
+      scene.environmentIntensity = 0.92;
+      this.targetHemiIntensity = 1.28;
+      hemiLight.intensity = 1.28;
+      if (ambientFill) ambientFill.intensity = 0.14;
       if (!rimLight.parent) scene.add(rimLight);
-      rimLight.intensity = 0.74;
+      rimLight.intensity = 0.78;
     } else {
       scene.environment = null;
-      this.targetHemiIntensity = 1.62;
-      hemiLight.intensity = 1.62;
-      if (s.preset === 'low' || this.isSoftwareGpu) {
-        if (rimLight.parent) scene.remove(rimLight);
-      } else {
-        if (!rimLight.parent) scene.add(rimLight);
-        rimLight.intensity = 0.78;
-      }
+      this.targetHemiIntensity = 1.85;
+      hemiLight.intensity = 1.85;
+      if (ambientFill) ambientFill.intensity = 0.56;
+      if (!rimLight.parent) scene.add(rimLight);
+      rimLight.intensity = s.preset === 'low' || this.isSoftwareGpu ? 0.72 : 0.85;
     }
 
     // 5. HDR Bloom & Exposure
@@ -261,7 +289,7 @@ export class GraphicsSettings {
     const bsNum = Number(s.bloomStrength);
     const exposure = THREE.MathUtils.clamp(Number.isFinite(expNum) ? expNum : 1.18, 0.75, 1.55);
     const bloomStrength = THREE.MathUtils.clamp(Number.isFinite(bsNum) ? bsNum : 0.75, 0.0, 1.5);
-    postProcessor.exposure = exposure;
+    postProcessor.setExposure?.(exposure);
     postProcessor.bloomStrength = bloomStrength;
     postProcessor.setEnabled(Boolean(s.bloom));
     postProcessor.setSize(w, h);

@@ -5,27 +5,53 @@ export class Minimap {
     this.canvas = document.getElementById(canvasId);
     this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
     this.range = 105; // wider tactical range for the 10x open world
+    this._sweepAngle = 0;
+    this._ensureSharpness();
+  }
+
+  _ensureSharpness() {
+    if (!this.canvas) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const target = Math.round(128 * dpr);
+    if (this.canvas.width !== target || this.canvas.height !== target) {
+      this.canvas.width = target;
+      this.canvas.height = target;
+      this._dpr = dpr;
+    } else if (!this._dpr) {
+      this._dpr = dpr;
+    }
   }
 
   render(player, terrain, npcs, enemies, nodes, opts = {}) {
     if (!this.ctx || !this.canvas) return;
+    this._ensureSharpness();
     const ctx = this.ctx;
-    const w = this.canvas.width;
-    const h = this.canvas.height;
+    const dpr = this._dpr || 1;
+    const w = 128;
+    const h = 128;
     const cx = w / 2;
     const cy = h / 2;
     const radius = w / 2 - 2;
     const scale = radius / this.range;
 
-    ctx.clearRect(0, 0, w, h);
     ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
 
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.clip();
 
-    // Base fallout radar background
-    ctx.fillStyle = opts.stormActive ? 'rgba(26, 36, 16, 0.92)' : 'rgba(13, 21, 18, 0.9)';
+    // Rich fallout radar background gradient
+    const bgGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, radius);
+    if (opts.stormActive) {
+      bgGrad.addColorStop(0, 'rgba(30, 44, 18, 0.94)');
+      bgGrad.addColorStop(1, 'rgba(12, 20, 10, 0.96)');
+    } else {
+      bgGrad.addColorStop(0, 'rgba(16, 28, 24, 0.92)');
+      bgGrad.addColorStop(1, 'rgba(8, 14, 12, 0.96)');
+    }
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
     const toMap = (wx, wz) => ({
@@ -33,12 +59,30 @@ export class Minimap {
       y: cy + (wz - player.position.z) * scale,
     });
 
-    // Subtle range rings
-    ctx.strokeStyle = 'rgba(155, 220, 145, 0.14)';
-    ctx.lineWidth = 1;
+    // Subtle radar crosshairs & range rings
+    ctx.strokeStyle = 'rgba(155, 235, 165, 0.12)';
+    ctx.lineWidth = 0.8;
     ctx.beginPath();
-    ctx.arc(cx, cy, radius * 0.5, 0, Math.PI * 2);
+    ctx.arc(cx, cy, radius * 0.34, 0, Math.PI * 2);
+    ctx.arc(cx, cy, radius * 0.68, 0, Math.PI * 2);
+    ctx.moveTo(cx - radius, cy);
+    ctx.lineTo(cx + radius, cy);
+    ctx.moveTo(cx, cy - radius);
+    ctx.lineTo(cx, cy + radius);
     ctx.stroke();
+
+    // Animated rotating radar sweep wedge
+    this._sweepAngle = (this._sweepAngle + 0.055) % (Math.PI * 2);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(this._sweepAngle);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, radius, -0.55, 0);
+    ctx.closePath();
+    ctx.fillStyle = opts.stormActive ? 'rgba(184, 255, 61, 0.10)' : 'rgba(104, 255, 240, 0.08)';
+    ctx.fill();
+    ctx.restore();
 
     // Both Safe Towns (Aegis Sanctuary & Bunker 09)
     for (const sz of terrain.safeZones || []) {
@@ -187,25 +231,42 @@ export class Minimap {
     ctx.rotate(Math.PI - player.facingYaw);
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.moveTo(0, -5.5);
-    ctx.lineTo(4.0, 4.4);
-    ctx.lineTo(0, 2.0);
-    ctx.lineTo(-4.0, 4.4);
+    ctx.moveTo(0, -5.8);
+    ctx.lineTo(4.2, 4.4);
+    ctx.lineTo(0, 1.9);
+    ctx.lineTo(-4.2, 4.4);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
 
-    ctx.fillStyle = 'rgba(205, 240, 200, 0.85)';
-    ctx.font = 'bold 9px ui-monospace, monospace';
+    // Cardinal labels
+    ctx.fillStyle = 'rgba(195, 255, 195, 0.90)';
+    ctx.font = 'bold 8.5px ui-monospace, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('N', cx, 11);
+    ctx.textBaseline = 'middle';
+    ctx.fillText('N', cx, 9);
+    ctx.fillStyle = 'rgba(165, 215, 185, 0.45)';
+    ctx.font = 'bold 7px ui-monospace, monospace';
+    ctx.fillText('S', cx, h - 8);
+    ctx.fillText('E', w - 8, cy);
+    ctx.fillText('W', 8, cy);
+
+    // Subtle radial bezel vignette inside lens
+    const vig = ctx.createRadialGradient(cx, cy, radius * 0.65, cx, cy, radius);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.42)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
 
     ctx.restore();
 
-    ctx.strokeStyle = opts.stormActive ? 'rgba(184, 255, 61, 0.85)' : 'rgba(130, 230, 175, 0.52)';
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.strokeStyle = opts.stormActive ? 'rgba(184, 255, 61, 0.88)' : 'rgba(130, 238, 178, 0.62)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.restore();
   }
 }

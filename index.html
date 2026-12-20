@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta id="vp-meta" name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Ashline: Isotope Basin v5.0 — Radioactive Action MMORPG</title>
+  <title>Ashline: Isotope Basin v5.2 — Radioactive Action MMORPG</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23121712' stroke='%239eff57' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%239eff57'/%3E%3Cpath d='M16 4a12 12 0 0 1 10.4 6l-5.2 3a6 6 0 0 0-5.2-3zM5.6 10A12 12 0 0 1 16 4v6a6 6 0 0 0-5.2 3zM21.2 19a6 6 0 0 1-10.4 0l-5.2 3a12 12 0 0 0 20.8 0z' fill='%23c8ff3d'/%3E%3C/svg%3E" />
   <script type="importmap">
     {
@@ -54,12 +54,22 @@
     }
     #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
 
+    :root {
+      --rad: #a8ff4a;
+      --rad-glow: rgba(168, 255, 74, 0.35);
+      --cyan: #68fff0;
+      --amber: #ffd257;
+      --danger: #ff5b5b;
+      --panel-bg: linear-gradient(160deg, rgba(14, 24, 20, 0.90), rgba(8, 13, 11, 0.88));
+      --panel-border: rgba(142, 238, 152, 0.34);
+      --panel-shadow: 0 10px 28px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(205, 255, 195, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+    }
     .panel {
-      background: linear-gradient(160deg, rgba(14, 22, 18, 0.88), rgba(9, 14, 12, 0.82));
-      border: 1px solid rgba(135, 230, 145, 0.30);
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
       border-radius: 10px;
       padding: 8px 11px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(190, 255, 165, 0.08);
+      box-shadow: var(--panel-shadow);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
     }
@@ -76,7 +86,7 @@
       pointer-events: none;
       width: min(274px, 41vw);
     }
-    #vitals { width: 100%; }
+    #vitals { width: 100%; border-left: 2px solid rgba(104, 255, 240, 0.65); }
     .vitals-identity {
       display: flex;
       align-items: center;
@@ -93,9 +103,10 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
     }
     .vitals-id-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
-    #power-badge { color: #68fff0; font-weight: 700; font-size: 9px; white-space: nowrap; }
+    #power-badge { color: var(--cyan); font-weight: 700; font-size: 9px; white-space: nowrap; }
     #weapon-style-badge {
       font-size: 8px; font-weight: 700; padding: 1px 4px; border-radius: 3px;
       background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(175, 235, 175, 0.25);
@@ -111,20 +122,21 @@
     }
     .vitals-left { display: flex; align-items: center; gap: 5px; min-width: 0; }
     #level-badge {
-      background: linear-gradient(135deg, #2e5e3d, #1a3324);
-      border: 1px solid #9eff57;
-      color: #d6ffae;
+      background: linear-gradient(135deg, #326b42, #1a3525);
+      border: 1px solid var(--rad);
+      color: #e2ffbf;
       font-weight: 700;
       padding: 2px 5px;
       border-radius: 4px;
       font-size: 10px;
       white-space: nowrap;
+      box-shadow: 0 0 8px rgba(168, 255, 74, 0.18);
     }
     #class-badge {
       font-size: 9px;
       font-weight: 700;
       letter-spacing: 0.05em;
-      color: #68fff0;
+      color: var(--cyan);
       white-space: nowrap;
     }
     .zone-pill {
@@ -141,27 +153,38 @@
     .zone-pill.safe {
       background: rgba(80, 255, 225, 0.16);
       border-color: rgba(104, 255, 240, 0.65);
-      color: #7effef;
+      color: #8cfff2;
     }
     #shards-text { color: #ffe575; font-weight: 700; font-size: 11px; white-space: nowrap; }
 
     .bar-row { margin-bottom: 5px; }
     .bar-row:last-child { margin-bottom: 0; }
-    .bar-label { display: flex; justify-content: space-between; align-items: center; font-size: 9px; letter-spacing: 0.04em; margin-bottom: 2px; color: #bad2c2; }
-    .bar-track { position: relative; height: 9px; background: rgba(255, 255, 255, 0.1); border-radius: 3px; overflow: hidden; }
-    .bar-fill { height: 100%; width: 100%; transition: width 0.08s linear; }
-    #hp-fill { background: linear-gradient(90deg, #b82f2f, #f26852); }
-    #rad-fill { background: linear-gradient(90deg, #42b838, #c8ff3d); width: 0%; }
+    .bar-label { display: flex; justify-content: space-between; align-items: center; font-size: 9px; letter-spacing: 0.04em; margin-bottom: 2px; color: #c4dccb; }
+    .bar-track {
+      position: relative; height: 9px; background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 4px; overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%; width: 100%; transition: width 0.08s linear;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), inset 0 -1px 0 rgba(0, 0, 0, 0.28);
+    }
+    #hp-fill { background: linear-gradient(90deg, #a82828, #f25e48 75%, #ff8266); }
+    #rad-fill { background: linear-gradient(90deg, #3da834, #9eff3d 70%, #d8ff5e); width: 0%; }
     #rad-threshold { position: absolute; left: 35%; top: 0; bottom: 0; width: 2px; background: rgba(255, 255, 255, 0.85); }
 
+    @keyframes ledPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.55; transform: scale(1.22); }
+    }
     .geiger-row { display: flex; align-items: center; gap: 5px; }
     .geiger-led {
       width: 7px; height: 7px; border-radius: 50%;
       background: #4e6b58; display: inline-block;
     }
     .geiger-led.charged { background: #b8ff3d; box-shadow: 0 0 8px #b8ff3d; }
-    .geiger-led.hot { background: #ffb84d; box-shadow: 0 0 8px #ffb84d; }
-    .geiger-led.danger { background: #ff4a4a; box-shadow: 0 0 10px #ff4a4a; }
+    .geiger-led.hot { background: #ffb84d; box-shadow: 0 0 8px #ffb84d; animation: ledPulse 0.9s infinite; }
+    .geiger-led.danger { background: #ff4a4a; box-shadow: 0 0 10px #ff4a4a; animation: ledPulse 0.45s infinite; }
 
     #rad-status { font-size: 9px; margin-top: 3px; color: #b6d496; min-height: 12px; }
     #rad-status.safe { color: #75fff0; }
@@ -438,12 +461,13 @@
       gap: 5px;
       z-index: 15;
       pointer-events: auto;
-      background: linear-gradient(180deg, rgba(14, 22, 18, 0.88), rgba(8, 13, 11, 0.92));
-      border: 1px solid rgba(140, 235, 150, 0.34);
-      border-radius: 11px;
+      background: linear-gradient(180deg, rgba(16, 26, 22, 0.90), rgba(7, 12, 10, 0.95));
+      border: 1px solid rgba(142, 238, 152, 0.38);
+      border-radius: 12px;
       padding: 6px 8px 7px;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(205, 255, 195, 0.14);
       backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
     }
     #xp-wrap {
       width: 100%;
@@ -451,8 +475,8 @@
       align-items: center;
       gap: 8px;
     }
-    #xp-track { flex: 1; height: 6px; background: rgba(255, 255, 255, 0.1); border-radius: 3px; overflow: hidden; }
-    #xp-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #d69c2f, #ffe875); }
+    #xp-track { flex: 1; height: 6px; background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 3px; overflow: hidden; }
+    #xp-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #d69422, #ffe875 75%, #fff5b8); box-shadow: 0 0 8px rgba(255, 224, 96, 0.35); }
     #xp-text { font-size: 9px; color: #ffe694; white-space: nowrap; font-weight: 700; }
 
     #hotbar {
@@ -466,8 +490,8 @@
       overflow: hidden;
       width: 54px;
       height: 50px;
-      background: linear-gradient(175deg, rgba(20, 34, 28, 0.92), rgba(10, 17, 14, 0.92));
-      border: 1px solid rgba(130, 230, 175, 0.42);
+      background: linear-gradient(175deg, rgba(24, 40, 34, 0.94), rgba(10, 18, 15, 0.95));
+      border: 1px solid rgba(136, 232, 178, 0.44);
       border-radius: 8px;
       display: flex;
       flex-direction: column;
@@ -478,9 +502,10 @@
       font-size: 9px;
       font-weight: 700;
       text-align: center;
+      box-shadow: inset 0 1px 0 rgba(215, 255, 225, 0.14), 0 3px 8px rgba(0, 0, 0, 0.36);
       transition: transform 0.08s ease, border-color 0.15s ease, box-shadow 0.15s ease;
     }
-    .hot-slot:hover { border-color: #8effb8; }
+    .hot-slot:hover { border-color: #98ffbc; box-shadow: inset 0 1px 0 rgba(215, 255, 225, 0.25), 0 0 12px rgba(142, 255, 178, 0.30); }
     .hot-slot:active { transform: scale(0.93); }
     .hot-slot.overcharged {
       border-color: #c4ff3d;
@@ -513,7 +538,7 @@
     }
     .hot-key { position: absolute; top: 2px; left: 4px; font-size: 8px; color: #90ba9e; pointer-events: none; }
     .hot-qty { position: absolute; bottom: 2px; right: 4px; font-size: 9px; color: #ffe575; pointer-events: none; }
-    .hot-slot.util { width: 46px; border-color: rgba(110, 215, 220, 0.36); }
+    .hot-slot.util { width: 46px; border-color: rgba(110, 215, 220, 0.38); }
 
     /* Interact & Harvest bar */
     #interact-box {
@@ -530,17 +555,19 @@
     #harvest-track { height: 7px; background: rgba(255, 255, 255, 0.15); border-radius: 4px; overflow: hidden; }
     #harvest-fill { height: 100%; width: 0%; background: #8bff5c; }
 
-    /* Projected NPC & Enemy nameplates */
+    /* Projected NPC & Enemy nameplates (GPU-composited via translate3d from origin) */
     .npc-tag {
       position: absolute;
-      transform: translate(-50%, -100%);
+      left: 0; top: 0;
+      z-index: 8;
+      will-change: transform;
       text-align: center;
       pointer-events: none;
       white-space: nowrap;
       font-size: 10px;
       color: #fff4c4;
-      background: rgba(8, 15, 14, 0.68);
-      border: 1px solid rgba(130, 230, 185, 0.25);
+      background: rgba(8, 15, 14, 0.78);
+      border: 1px solid rgba(130, 230, 185, 0.30);
       border-radius: 6px;
       padding: 2px 7px;
       text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
@@ -552,15 +579,15 @@
       border-radius: 50%; width: 15px; height: 15px; line-height: 15px; text-align: center; text-shadow: none;
     }
     #enemy-bar {
-      position: absolute; transform: translate(-50%, -100%); width: 126px; display: none; text-align: center;
+      position: absolute; left: 0; top: 0; will-change: transform; width: 132px; display: none; text-align: center;
     }
     #enemy-name { font-size: 10px; color: #ffe28a; text-shadow: 0 1px 3px #000; margin-bottom: 2px; font-weight: 700; }
-    #enemy-track { height: 7px; background: rgba(0, 0, 0, 0.75); border: 1px solid rgba(255, 220, 120, 0.45); border-radius: 3px; overflow: hidden; }
-    #enemy-fill { height: 100%; width: 100%; background: #e84848; }
+    #enemy-track { height: 7px; background: rgba(0, 0, 0, 0.78); border: 1px solid rgba(255, 220, 120, 0.48); border-radius: 3px; overflow: hidden; }
+    #enemy-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #b82c2c, #f05448); }
 
     .float-text {
-      position: absolute; transform: translate(-50%, -50%); font-weight: 700; font-size: 13px;
-      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95); pointer-events: none; white-space: nowrap;
+      position: absolute; left: 0; top: 0; will-change: transform, opacity; font-weight: 800; font-size: 13px;
+      text-shadow: 0 2px 5px rgba(0, 0, 0, 0.95); pointer-events: none; white-space: nowrap;
     }
 
     /* Death Banner */
@@ -1417,6 +1444,34 @@
     @media (max-width: 350px) and (orientation: portrait) {
       #top-left-stack { width: min(180px, 47vw); }
     }
+
+    /* ============ MOBILE COMPOSITOR PERF: SKIP LAYERED BACKDROP BLUR ON TOUCH ============ */
+    body.touch-active .panel,
+    body.touch-active #action-dock,
+    body.touch-active .status-pill,
+    body.touch-active .buff-pill,
+    body.touch-active #modal-overlay,
+    body.touch-active #worldmap-overlay {
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    body.touch-active .panel,
+    body.touch-active #action-dock {
+      background: linear-gradient(160deg, rgba(12, 22, 18, 0.93), rgba(7, 12, 10, 0.94));
+    }
+    /* Crisp subtle terminal scanline texture on Main Menu & Modals */
+    #main-menu-content::before,
+    #modal-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(0deg, rgba(190, 255, 195, 0.025) 0px, rgba(190, 255, 195, 0.025) 1px, transparent 1px, transparent 4px);
+      border-radius: inherit;
+      z-index: 0;
+    }
+    #main-menu-content, #modal-card { position: relative; }
+    #main-menu-content > *, #modal-card > * { position: relative; z-index: 1; }
   </style>
   <script>
     // Synchronous iOS/iPadOS anti-zoom & anti-callout guard (preserves taps & scroll on .ui-interactive)
@@ -1677,7 +1732,7 @@
     <div id="modal-card">
       <div id="modal-head">
         <div>
-          <div id="modal-title">ASHLINE FIELD TERMINAL v5.0</div>
+          <div id="modal-title">ASHLINE FIELD TERMINAL v5.2</div>
           <div id="modal-subtitle">6-Slot Paper-Doll, Stash Bank, Attributes, Buff Stims, Raid Rifts, Forge, Bestiary &amp; Settings.</div>
         </div>
         <button id="modal-close" type="button">✕ CLOSE</button>
@@ -1716,6 +1771,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=5.1"></script>
+  <script type="module" src="./src/game.js?v=5.2"></script>
 </body>
 </html>

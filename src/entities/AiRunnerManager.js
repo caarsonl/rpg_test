@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createScavengerMesh } from '../world/ProceduralAssets.js?v=5.1';
+import { createScavengerMesh } from '../world/ProceduralAssets.js?v=5.2';
 
 const AI_RUNNER_SPECS = [
   { name: 'Kira-9', title: 'Striker', coat: 0x2c4a52, visor: 0x68fff0, blade: 0x68fff0, homeX: 54, homeZ: 28 },

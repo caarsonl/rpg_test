@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createResourceNodeMesh } from '../world/ProceduralAssets.js?v=5.1';
+import { createResourceNodeMesh } from '../world/ProceduralAssets.js?v=5.2';
 
 export class HarvestSystem {
   constructor(scene, terrain, sound, hud, inventory, quests, vfx = null) {
