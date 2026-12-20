@@ -210,9 +210,21 @@ export class Terrain {
     // Dedicated flat enclosed Instanced Raid Rift Arena at (0, 340)
     if (z > 290) return 0;
 
-    const flatSanctuary = THREE.MathUtils.smoothstep(Math.hypot(x, z), 21, 34);
-    const flatBunker = THREE.MathUtils.smoothstep(Math.hypot(x + 16, z + 138), 19, 32);
-    const flatCaldera = THREE.MathUtils.smoothstep(Math.hypot(x, z + 212), 24, 38);
+    const dSanctuary = Math.hypot(x, z);
+    const dBunker = Math.hypot(x + 16, z + 138);
+    const dCaldera = Math.hypot(x, z + 212);
+
+    // Match exact walkable stone slab top heights (+float margin so perimeter walls sit flush)
+    if (dSanctuary <= 24.6 || dBunker <= 22.6) {
+      return 0.22;
+    }
+    if (dCaldera <= 28.6) {
+      return 0.35;
+    }
+
+    const flatSanctuary = THREE.MathUtils.smoothstep(dSanctuary, 27.5, 42);
+    const flatBunker = THREE.MathUtils.smoothstep(dBunker, 25.5, 40);
+    const flatCaldera = THREE.MathUtils.smoothstep(dCaldera, 32.5, 48);
     const flatRuins = THREE.MathUtils.smoothstep(Math.hypot(x + 98, z - 28), 22, 38);
     const flatReactor = THREE.MathUtils.smoothstep(Math.hypot(x - 145, z + 158), 26, 44);
     const flatAshSouth = THREE.MathUtils.smoothstep(Math.hypot(x - 14, z - 145), 22, 36);
@@ -237,15 +249,19 @@ export class Terrain {
       }
     }
 
-    // Match flat elevated floor top heights (plaza cylinder top = +0.22, caldera floor top = +0.35)
-    if (Math.hypot(x, z) < 21 || Math.hypot(x + 16, z + 138) < 19) {
-      return 0.22;
-    }
-    if (Math.hypot(x, z + 212) < 24) {
-      return 0.35;
-    }
-
     return rolling + northRidge + crater;
+  }
+
+  _getTerrainMeshHeight(x, z) {
+    // Depress the dirt PlaneGeometry strictly underneath the elevated stone slabs
+    // so there is zero coplanar Z-fighting and no triangle pokes through plazas/caldera floor.
+    const dSanctuary = Math.hypot(x, z);
+    const dBunker = Math.hypot(x + 16, z + 138);
+    const dCaldera = Math.hypot(x, z + 212);
+    if (dSanctuary <= 24.5 || dBunker <= 22.5 || dCaldera <= 28.5) {
+      return -0.18;
+    }
+    return this.getHeight(x, z);
   }
 
   isInSafeZone(pos) {
@@ -327,7 +343,7 @@ export class Terrain {
       const x = pos.getX(i);
       const z = pos.getZ(i);
       const y = this.getHeight(x, z);
-      pos.setY(i, y);
+      pos.setY(i, this._getTerrainMeshHeight(x, z));
 
       const n = Math.sin(x * 0.045) * Math.cos(z * 0.045) * 0.5 + 0.5;
       const n2 = Math.sin(x * 0.11 - z * 0.08) * 0.5 + 0.5;
@@ -489,7 +505,7 @@ export class Terrain {
     });
     const outerRing = new THREE.Mesh(new THREE.RingGeometry(radius - 0.65, radius, 48), ringGlowMat);
     outerRing.rotation.x = -Math.PI / 2;
-    outerRing.position.set(cx, baseY + 0.24, cz);
+    outerRing.position.set(cx, baseY + 0.255, cz);
     this.scene.add(outerRing);
 
     // Translucent perimeter energy shield with open gate archways

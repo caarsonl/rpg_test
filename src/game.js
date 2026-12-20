@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { WAYPOINTS } from './data/GameData.js?v=5.1';
 import { SkyBackdrop } from './world/SkyBackdrop.js?v=5.2';
-import { Terrain } from './world/Terrain.js?v=5.3';
+import { Terrain } from './world/Terrain.js?v=5.4';
 import { InteractiveProps } from './world/InteractiveProps.js?v=5.3';
 import { LootDropManager } from './world/LootDropManager.js?v=5.3';
 import { Player } from './entities/Player.js?v=5.3';
-import { CompanionDrone } from './entities/CompanionDrone.js?v=5.3';
+import { CompanionDrone } from './entities/CompanionDrone.js?v=5.4';
 import { EnemyManager } from './entities/EnemyManager.js?v=5.3';
 import { NpcManager } from './entities/NpcManager.js?v=5.3';
 import { AiRunnerManager } from './entities/AiRunnerManager.js?v=5.3';

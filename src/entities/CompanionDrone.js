@@ -71,10 +71,21 @@ export class CompanionDrone {
     this.eyeMat.emissive.setHex(modeHex);
     this.ringMat.color.setHex(modeHex);
 
-    // Hover smoothly over player's right shoulder
+    // Hover smoothly over player's right shoulder (stay on player's side of walls)
     const offsetAngle = player.facingYaw - 0.85;
-    const targetX = player.position.x + Math.sin(offsetAngle) * 2.0;
-    const targetZ = player.position.z + Math.cos(offsetAngle) * 2.0;
+    let targetX = player.position.x + Math.sin(offsetAngle) * 2.0;
+    let targetZ = player.position.z + Math.cos(offsetAngle) * 2.0;
+    if (!this.terrain.hasLineOfSight(player.position, { x: targetX, z: targetZ }, 0.32)) {
+      const midX = player.position.x + Math.sin(offsetAngle) * 0.85;
+      const midZ = player.position.z + Math.cos(offsetAngle) * 0.85;
+      if (this.terrain.hasLineOfSight(player.position, { x: midX, z: midZ }, 0.28)) {
+        targetX = midX;
+        targetZ = midZ;
+      } else {
+        targetX = player.position.x;
+        targetZ = player.position.z;
+      }
+    }
     const targetY = player.position.y + 2.35 + Math.sin(elapsed * 3.4) * 0.22;
 
     this.position.lerp(new THREE.Vector3(targetX, targetY, targetZ), Math.min(1, dt * 6.5));

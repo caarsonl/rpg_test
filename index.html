@@ -1234,17 +1234,24 @@
 
       #top-center-stack {
         top: calc(4px + env(safe-area-inset-top));
-        width: min(240px, calc(100vw - 410px));
-        gap: 3px;
+        width: min(350px, calc(100vw - 340px));
+        gap: 2px;
       }
-      .status-pill { padding: 2px 7px; font-size: 8px; }
+      .status-pill {
+        padding: 2px 7px;
+        font-size: 8px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+      }
       #boss-bar { padding: 4px 7px; }
       #boss-name { font-size: 8.5px; margin-bottom: 2px; }
       #boss-track { height: 10px; }
       #boss-hp-text { font-size: 8px; line-height: 10px; }
-      #zone-banner { padding: 3px 12px; }
-      #zone-banner-title { font-size: 11px; }
-      #zone-banner-sub { font-size: 8.5px; }
+      #zone-banner { padding: 2px 10px; }
+      #zone-banner-title { font-size: 10px; letter-spacing: 0.1em; }
+      #zone-banner-sub { font-size: 8px; margin-top: 1px; }
 
       #minimap-wrap {
         top: calc(4px + env(safe-area-inset-top));
@@ -1771,6 +1778,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=5.3"></script>
+  <script type="module" src="./src/game.js?v=5.4"></script>
 </body>
 </html>
